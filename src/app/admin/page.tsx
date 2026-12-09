@@ -3,11 +3,17 @@ import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { Badge, Card, StatusBadge } from "@/components/ui";
 import { clearListingFlags, decideIdentity, decideReport } from "@/app/actions/admin";
+import { reviewHeldMessage } from "@/app/actions/messages";
 
 export const metadata = { title: "Revizuire" };
 
 export default async function Page() {
   await requireUser(["admin"]);
+  const held = await sql<{ id: string; body: string; senderName: string; senderEmail: string; title: string; moderation: { verdict?: string; reason?: string } | null }[]>`
+    select m.id, m.body, u.full_name as sender_name, u.email as sender_email, l.title, m.moderation
+    from messages m join users u on u.id = m.sender_id
+    join conversations c on c.id = m.conversation_id join listings l on l.id = c.listing_id
+    where m.status = 'held' order by m.created_at`;
   const [checks, identities, flagged, reports] = await Promise.all([
     sql<{ id: string; status: string; aiFlags: string[]; hoursWaiting: number; fullName: string; address: string; sector: string }[]>`
       select oc.id, oc.status, oc.ai_flags, floor(extract(epoch from now() - oc.created_at) / 3600)::int as hours_waiting, u.full_name, p.address, p.sector
@@ -78,6 +84,25 @@ export default async function Page() {
               <input type="hidden" name="id" value={l.id} />
               <button name="action" value="clear" className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm text-white">E în regulă</button>
               <button name="action" value="remove" className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-800">Șterge anunțul</button>
+            </form>
+          </Card>
+        ))}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Mesaje reținute de AI ({held.length})</h2>
+        {held.map((m) => (
+          <Card key={m.id} className="space-y-2">
+            <p className="text-sm text-stone-600">
+              <strong>{m.senderName}</strong> ({m.senderEmail}) despre „{m.title}”
+              {m.moderation?.verdict && <> · <Badge tone="red">{m.moderation.verdict}</Badge> {m.moderation.reason}</>}
+            </p>
+            <p className="whitespace-pre-line rounded-md bg-stone-50 p-2 text-sm">{m.body}</p>
+            <form action={reviewHeldMessage} className="flex flex-wrap gap-2">
+              <input type="hidden" name="id" value={m.id} />
+              <button name="action" value="release" className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm text-white">E în regulă, livrează</button>
+              <button name="action" value="remove" className="rounded-md border border-stone-300 px-3 py-1.5 text-sm">Șterge mesajul</button>
+              <button name="action" value="suspend" className="rounded-md bg-red-700 px-3 py-1.5 text-sm text-white">Șterge și suspendă contul</button>
             </form>
           </Card>
         ))}

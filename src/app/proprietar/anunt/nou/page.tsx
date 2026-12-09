@@ -5,6 +5,8 @@ import { canPublishFor } from "@/lib/owner";
 import { ActionForm, Submit } from "@/components/form";
 import { Card, Field, inputCls } from "@/components/ui";
 import { createListing } from "@/app/actions/owner";
+import { DescriptionAssistant } from "@/components/description-assistant";
+import { aiConfigured } from "@/lib/ai";
 
 export const metadata = { title: "Anunț nou" };
 
@@ -29,9 +31,6 @@ export default async function Page({ searchParams }: PageProps<"/proprietar/anun
           <Field label="Titlu">
             <input name="title" required maxLength={100} className={inputCls} placeholder="Apartament 2 camere, renovat, lângă metrou Titan" />
           </Field>
-          <Field label="Descriere" hint="În curând AI-ul îți va scrie o propunere din poze și câteva răspunsuri.">
-            <textarea name="description" required rows={8} className={inputCls} />
-          </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Preț (EUR)"><input name="priceEur" type="number" min={5000} required className={inputCls} /></Field>
             <Field label="Camere"><input name="rooms" type="number" min={1} max={10} required className={inputCls} /></Field>
@@ -39,6 +38,10 @@ export default async function Page({ searchParams }: PageProps<"/proprietar/anun
             <Field label="Etaj"><input name="floor" className={inputCls} placeholder="3/8" /></Field>
             <Field label="An construcție"><input name="yearBuilt" type="number" min={1850} max={2030} className={inputCls} /></Field>
           </div>
+          <DescriptionAssistant propertyId={prop.id} enabled={aiConfigured()} />
+          <Field label="Descriere" hint="Minim 80 de caractere. Scrie-o tu sau folosește asistentul de mai sus.">
+            <textarea name="description" required rows={8} className={inputCls} />
+          </Field>
           <Field label="Fotografii (3–12, JPG/PNG/WebP, max 6 MB fiecare)">
             <input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple required className="block text-sm" />
           </Field>

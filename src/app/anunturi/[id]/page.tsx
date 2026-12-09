@@ -6,6 +6,7 @@ import { formatEur } from "@/lib/text";
 import { ActionForm, Submit } from "@/components/form";
 import { Card, StatusBadge, VerifiedBadge, inputCls } from "@/components/ui";
 import { reportListing } from "@/app/actions/reports";
+import { startConversation } from "@/app/actions/messages";
 
 type Detail = {
   id: string;
@@ -37,6 +38,10 @@ export default async function Page({ params }: PageProps<"/anunturi/[id]">) {
   const isOwner = user?.id === l.ownerId;
   if (l.status !== "published" && !isOwner && user?.role !== "admin") notFound();
   const photos = await sql<{ id: string }[]>`select id from listing_photos where listing_id = ${id} order by position`;
+  const [conv] = user && !isOwner
+    ? await sql<{ id: string }[]>`select id from conversations where listing_id = ${id} and buyer_id = ${user.id}`
+    : [];
+  const existingConversation = conv?.id ?? null;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
@@ -81,10 +86,24 @@ export default async function Page({ params }: PageProps<"/anunturi/[id]">) {
             Vânzător: <strong>{l.ownerFirstName}</strong>, proprietar verificat. Identitatea și extrasul de carte funciară
             au fost verificate de noi. Nu se plătește comision.
           </div>
-          <p className="text-sm text-stone-600">
-            Mesageria cu proprietarul vine în etapa următoare.{" "}
-            {!user && <Link href="/cont/inregistrare?rol=buyer" className="underline">Fă-ți cont de cumpărător</Link>}
-          </p>
+          {isOwner ? (
+            <p className="text-sm text-stone-600">Acesta e anunțul tău. Mesajele cumpărătorilor apar în <Link href="/mesaje" className="underline">Mesaje</Link>.</p>
+          ) : existingConversation ? (
+            <Link href={`/mesaje/${existingConversation}`} className="block rounded-md bg-emerald-700 px-4 py-2 text-center text-sm font-medium text-white">
+              Continuă conversația
+            </Link>
+          ) : user ? (
+            <ActionForm action={startConversation} className="space-y-2">
+              <input type="hidden" name="listingId" value={l.id} />
+              <textarea name="body" rows={4} required className={inputCls} defaultValue={`Bună ziua, ${l.ownerFirstName}! Sunt interesat de apartament. Se poate programa o vizionare?`} />
+              <Submit>Scrie-i proprietarului</Submit>
+              <p className="text-xs text-stone-500">Telefonul tău nu e afișat. Agenții nu au voie să contacteze proprietarii.</p>
+            </ActionForm>
+          ) : (
+            <Link href={`/cont/inregistrare?rol=buyer`} className="block rounded-md bg-emerald-700 px-4 py-2 text-center text-sm font-medium text-white">
+              Fă-ți cont ca să-i scrii proprietarului
+            </Link>
+          )}
         </Card>
         <Card className="space-y-2 text-sm">
           <p className="font-medium">Siguranță</p>

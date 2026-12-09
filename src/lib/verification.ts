@@ -14,6 +14,8 @@ export function decideOwnership(input: {
   cfNumber: string;
   isCoOwner: boolean;
   today?: Date;
+  /** Fără aprobare automată, și cazurile perfecte merg la om, cu recomandarea AI. */
+  autoApprove?: boolean;
 }): Decision {
   const flags: string[] = [];
   const { reading } = input;
@@ -22,7 +24,10 @@ export function decideOwnership(input: {
 
   const cfDigits = (s: string | null) => (s ?? "").replace(/\D/g, "");
   if (reading.cfNumber && cfDigits(reading.cfNumber) !== cfDigits(input.cfNumber)) {
-    return { status: "rejected", flags: ["număr CF diferit"], reason: "Numărul cărții funciare din extras nu corespunde celui declarat." };
+    // O citire greșită a AI-ului nu trebuie să respingă un proprietar real: respingem automat doar în modul automat.
+    return input.autoApprove
+      ? { status: "rejected", flags: ["număr CF diferit"], reason: "Numărul cărții funciare din extras nu corespunde celui declarat." }
+      : { status: "manual_review", flags: ["număr CF diferit"] };
   }
 
   const nameOk = input.identityName ? reading.owners.some((o) => namesMatch(input.identityName!, o)) : false;
@@ -38,5 +43,6 @@ export function decideOwnership(input: {
 
   // Sarcinile (ipotecă etc.) nu blochează vânzarea; doar le arătăm cumpărătorului mai târziu.
   const blocking = flags.filter((f) => f !== "sarcini notate");
-  return blocking.length === 0 ? { status: "approved", flags } : { status: "manual_review", flags };
+  if (blocking.length > 0) return { status: "manual_review", flags };
+  return input.autoApprove ? { status: "approved", flags } : { status: "manual_review", flags: ["AI: totul se potrivește", ...flags] };
 }

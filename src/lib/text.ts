@@ -52,3 +52,21 @@ export function formatEur(n: number): string {
 export const SECTORS = ["Sector 1", "Sector 2", "Sector 3", "Sector 4", "Sector 5", "Sector 6", "Ilfov"] as const;
 export const MAX_ACTIVE_LISTINGS = 3;
 export const EXTRACT_MAX_AGE_DAYS = 30;
+
+const MESSAGE_PATTERNS: { re: RegExp; label: string }[] = [
+  { re: /comision/i, label: "comision" },
+  { re: /exclusivitate/i, label: "exclusivitate" },
+  { re: /am (mai )?(mul[tț]i )?clien[tț]i|clien[tț]ii (mei|no[sș]tri)|pentru un client/i, label: "clienți" },
+  { re: /colaborare|colabor[aă]m/i, label: "colaborare" },
+  { re: /agen[tț]ie|agent imobiliar|consultant imobiliar/i, label: "agenție" },
+  { re: /preiau (eu )?v[aâ]nzarea|v[aă] ajut s[aă] v[aâ]nde[tț]i/i, label: "intermediere" },
+];
+
+/** Semnale că un mesaj vine de la un agent, nu de la un cumpărător. */
+export function messageSignals(text: string): string[] {
+  const found = new Set<string>();
+  for (const { re, label } of MESSAGE_PATTERNS) if (re.test(text)) found.add(label);
+  return [...found];
+}
+
+export const MAX_NEW_CONVERSATIONS_PER_DAY = 10;

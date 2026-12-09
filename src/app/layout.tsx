@@ -4,6 +4,7 @@ import "./globals.css";
 import { getCurrentUser } from "@/lib/auth";
 import { logout } from "./actions/auth";
 import { SITE_NAME, SITE_TAGLINE } from "@/lib/site";
+import { unreadCount } from "@/lib/messages";
 
 export const metadata: Metadata = {
   title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const user = await getCurrentUser();
+  const unread = user ? await unreadCount(user.id) : 0;
   return (
     <html lang="ro" className="h-full antialiased">
       <body className="flex min-h-full flex-col font-sans">
@@ -31,6 +33,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               )}
               {user ? (
                 <>
+                  <Link href="/mesaje" className="text-stone-700 hover:text-stone-950">
+                    Mesaje{unread > 0 && <span className="ml-1 rounded-full bg-emerald-700 px-1.5 py-0.5 text-xs text-white">{unread}</span>}
+                  </Link>
                   {user.role !== "buyer" && (
                     <Link href="/proprietar" className="text-stone-700 hover:text-stone-950">
                       Contul meu

@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useEffect, useRef } from "react";
 import { useFormStatus } from "react-dom";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -11,15 +11,23 @@ export function ActionForm({
   children,
   className,
   encType,
+  resetOnOk,
 }: {
   action: Action;
   children: React.ReactNode;
   className?: string;
   encType?: string;
+  /** Golește formularul după un răspuns { ok } (ex. trimiterea unui mesaj). */
+  resetOnOk?: boolean;
 }) {
   const [state, formAction] = useActionState(action, undefined);
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (resetOnOk && state?.ok !== undefined) ref.current?.reset();
+  }, [state, resetOnOk]);
   return (
     <form
+      ref={ref}
       action={formAction}
       // Trimitem manual ca React să nu golească formularul când serverul întoarce o eroare.
       onSubmit={(e) => {

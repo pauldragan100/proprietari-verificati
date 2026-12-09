@@ -15,12 +15,20 @@ MVP: apartamente și case de vânzare în București și Ilfov. Gratuit la lansa
   maxim 3 anunțuri active.
 - Căutare publică cu filtre (zonă, camere, preț) și pagina anunțului cu insigna „Proprietar verificat”.
 
+## Etapa 2 (AI și mesagerie)
+
+- AI-ul (Claude, `src/lib/ai.ts`) citește extrasul CF în fundal: proprietari, cote, sarcini, număr CF, dată, observații.
+  Rezultatul apare în panoul de revizuire. Implicit nu aprobă singur nimic; cu `AI_AUTO_APPROVE=true` aprobă cazurile perfecte.
+- Asistent AI pentru descrierea anunțului, din notițele proprietarului (max 20 de propuneri pe zi pe cont).
+- Mesagerie internă cumpărător–proprietar: reguli care blochează mesajele de agent („am clienți”, „colaborare”, „comision”),
+  maxim 10 conversații noi pe zi pe cumpărător, iar AI-ul reține mesajele suspecte pentru revizuire (destinatarul nu le vede).
+- Fără `ANTHROPIC_API_KEY` totul funcționează, doar fără AI: cazurile merg la om, asistentul de descriere e ascuns.
+
 ## Etapele următoare
 
-1. Citirea AI a extrasului CF (Claude) în `src/lib/ai.ts`.
-2. KYC automat (Veriff) în locul confirmării manuale.
-3. SMS pentru telefon, mesagerie internă cu filtru anti-agenți, hartă.
-4. Instrumentul intern de prospectare (varianta A: omul găsește anunțul, AI-ul scrie mesajul).
+1. La beta: KYC automat (Veriff) și SMS pentru telefon.
+2. Hartă, notificări pe e-mail pentru mesaje noi.
+3. Instrumentul intern de prospectare (varianta A: omul găsește anunțul, AI-ul scrie mesajul).
 
 ## Rulare locală
 

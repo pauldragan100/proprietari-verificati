@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { Badge, Card, StatusBadge, inputCls } from "@/components/ui";
-import { decideOwnershipCheck } from "@/app/actions/admin";
+import { decideOwnershipCheck, rerunAi } from "@/app/actions/admin";
+import { aiConfigured } from "@/lib/ai";
 
 type Case = {
   id: string;
@@ -66,6 +67,8 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
           </ol>
         </Card>
 
+        <AiPanel result={c.aiResult} caseId={c.id} open={open && docs.length > 0} />
+
         {docs.length > 0 ? (
           docs.map((d) => (
             <div key={d.id} className="space-y-2">
@@ -79,12 +82,6 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
           <p className="text-sm text-stone-600">Documentul a fost șters după decizie.</p>
         )}
 
-        {c.aiResult && (
-          <Card>
-            <h2 className="mb-2 font-semibold">Ce a citit AI-ul</h2>
-            <pre className="overflow-x-auto text-xs">{JSON.stringify(c.aiResult, null, 2)}</pre>
-          </Card>
-        )}
       </div>
 
       <aside className="space-y-4">
@@ -124,5 +121,51 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
         )}
       </aside>
     </div>
+  );
+}
+
+type Analysis = {
+  owners?: string[];
+  ownershipShares?: string[];
+  encumbrances?: string[];
+  cfNumber?: string | null;
+  uat?: string | null;
+  address?: string | null;
+  issuedOn?: string | null;
+  isLandRegistryExtract?: boolean;
+  signatureMentioned?: boolean;
+  concerns?: string[];
+};
+
+function AiPanel({ result, caseId, open }: { result: Record<string, unknown> | null; caseId: string; open: boolean }) {
+  const a = (result?.analysis ?? null) as Analysis | null;
+  return (
+    <Card className="space-y-3 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold">Ce a citit AI-ul</h2>
+        {open && aiConfigured() && (
+          <form action={rerunAi}>
+            <input type="hidden" name="id" value={caseId} />
+            <button className="rounded-md border border-stone-300 px-3 py-1 text-xs">Citește din nou</button>
+          </form>
+        )}
+      </div>
+      {!aiConfigured() && <p className="text-stone-600">AI-ul nu e configurat (lipsește ANTHROPIC_API_KEY). Verifici manual.</p>}
+      {aiConfigured() && !a && <p className="text-stone-600">Încă nicio citire (rulează în fundal, câteva zeci de secunde) sau citirea a eșuat.</p>}
+      {a && (
+        <dl className="grid grid-cols-[160px_1fr] gap-x-3 gap-y-1">
+          <dt className="text-stone-500">Extras CF valid ca formă</dt><dd>{a.isLandRegistryExtract ? "da" : "NU"}</dd>
+          <dt className="text-stone-500">Nr. CF / UAT</dt><dd>{a.cfNumber ?? "–"} {a.uat ? `· ${a.uat}` : ""}</dd>
+          <dt className="text-stone-500">Adresa</dt><dd>{a.address ?? "–"}</dd>
+          <dt className="text-stone-500">Emis la</dt><dd>{a.issuedOn ?? "–"}</dd>
+          <dt className="text-stone-500">Proprietari</dt>
+          <dd>{(a.owners ?? []).map((o, i) => <div key={i}>{o}{a.ownershipShares?.[i] ? ` (${a.ownershipShares[i]})` : ""}</div>)}</dd>
+          <dt className="text-stone-500">Sarcini</dt><dd>{a.encumbrances?.length ? a.encumbrances.join("; ") : "niciuna"}</dd>
+          <dt className="text-stone-500">Semnătură menționată</dt><dd>{a.signatureMentioned ? "da" : "nu"}</dd>
+          <dt className="text-stone-500">Observații</dt><dd>{a.concerns?.length ? a.concerns.join("; ") : "–"}</dd>
+        </dl>
+      )}
+      <p className="text-xs text-stone-500">AI-ul doar citește și semnalează. Decizia e a ta; semnătura electronică o verifici în Adobe Reader.</p>
+    </Card>
   );
 }

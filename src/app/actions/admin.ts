@@ -70,3 +70,12 @@ export async function decideReport(data: FormData) {
   await audit(admin.id, `raport.${decision}`, id);
   revalidatePath("/admin");
 }
+
+export async function rerunAi(data: FormData) {
+  const admin = await requireUser(["admin"]);
+  const id = String(data.get("id"));
+  const { runOwnershipCheck } = await import("@/lib/checks");
+  await runOwnershipCheck(id);
+  await audit(admin.id, "verificare.ai.reluata", id);
+  revalidatePath(`/admin/caz/${id}`);
+}

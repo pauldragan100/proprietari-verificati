@@ -25,3 +25,11 @@ test("agencySignals găsește limbajul de agenție", () => {
   assert.deepEqual(agencySignals("Vând direct, fără intermediari."), []);
   assert.ok(agencySignals("Vă așteptăm la birou, exclusivitate").includes("exclusivitate"));
 });
+
+import { messageSignals } from "./text";
+
+test("messageSignals prinde agenții deghizați în cumpărători", () => {
+  assert.ok(messageSignals("Bună ziua, am mai mulți clienți interesați de zonă").includes("clienți"));
+  assert.ok(messageSignals("Vă propun o colaborare, preiau eu vânzarea").length >= 2);
+  assert.deepEqual(messageSignals("Bună ziua, se poate vedea apartamentul sâmbătă? Prețul e negociabil?"), []);
+});

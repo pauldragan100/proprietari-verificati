@@ -98,7 +98,7 @@ export default async function Page() {
                 </div>
                 {p.checkStatus && <StatusBadge status={p.checkStatus} />}
               </div>
-              {p.checkStatus === "manual_review" && (
+              {(p.checkStatus === "manual_review" || p.checkStatus === "submitted") && (
                 <p className="text-sm text-stone-600">Un coleg verifică extrasul, de obicei în mai puțin de 24 de ore.</p>
               )}
               {p.checkStatus === "rejected" && p.decisionReason && (

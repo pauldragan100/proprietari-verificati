@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { sql } from "@/lib/db";
 import { audit, requireUser } from "@/lib/auth";
-import { readLandRegistryExtract } from "@/lib/ai";
-import { decideOwnership } from "@/lib/verification";
+import { after } from "next/server";
+import { runOwnershipCheck } from "@/lib/checks";
 import { agencySignals, MAX_ACTIVE_LISTINGS, SECTORS } from "@/lib/text";
 import { canPublishFor, latestIdentity } from "@/lib/owner";
 import { fileToBuffer, imageMime, isPdf, MAX_PDF_BYTES, MAX_PHOTO_BYTES, MAX_PHOTOS, sha256 } from "@/lib/files";
@@ -78,27 +78,9 @@ export async function submitProperty(_: FormState, data: FormData): Promise<Form
     return check.id;
   });
 
-  // Verificarea automată. Fără AI configurat, cazul merge direct la revizuire umană.
-  const identity = await latestIdentity(user.id);
-  const reading = await readLandRegistryExtract(pdf);
-  const decision = decideOwnership({
-    reading,
-    identityName: identity?.verifiedName ?? null,
-    identityApproved: identity?.status === "approved",
-    cfNumber: p.cfNumber,
-    isCoOwner: coOwner,
-  });
-  await sql`
-    update ownership_checks set
-      status = ${decision.status},
-      ai_result = ${reading ? sql.json(reading as never) : null},
-      ai_flags = ${decision.flags},
-      extract_issued_on = ${reading?.issuedOn ?? null},
-      decision_reason = ${decision.reason ?? null},
-      decided_at = ${decision.status === "manual_review" ? null : new Date()}
-    where id = ${checkId}`;
-  if (decision.status !== "manual_review") await sql`delete from documents where ownership_check_id = ${checkId}`;
-  await audit(user.id, "proprietate.trimisa", checkId, { decision: decision.status, flags: decision.flags });
+  await audit(user.id, "proprietate.trimisa", checkId);
+  // Citirea AI durează câteva zeci de secunde: rulează după răspuns, ca proprietarul să nu aștepte.
+  after(() => runOwnershipCheck(checkId));
 
   revalidatePath("/proprietar");
   redirect("/proprietar");
