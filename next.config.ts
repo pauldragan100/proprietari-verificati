@@ -1,9 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Pagini dinamice clasice (sesiune din cookie pe aproape fiecare pagină).
+  // Cache Components poate fi activat mai târziu, pagină cu pagină.
+  cacheComponents: false,
+  experimental: {
+    serverActions: {
+      // extrase CF (PDF) și fotografii pentru anunțuri
+      bodySizeLimit: "25mb",
+    },
+  },
+  serverExternalPackages: ["postgres"],
   turbopack: {
     rules: {
       "*.css": {

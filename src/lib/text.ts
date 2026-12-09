@@ -1,0 +1,54 @@
+// Funcții pure (fără server), ușor de testat.
+
+/** Normalizează un nume: fără diacritice, litere mici, fără cratime/puncte, spații unice. */
+export function normalizeName(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[şș]/gi, "s")
+    .replace(/[ţț]/gi, "t")
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Numele din buletin apare printre proprietarii din extras?
+ * Tolerant la diacritice, ordinea numelor și prenume compuse:
+ * toate cuvintele din numele mai scurt trebuie să apară în cel mai lung.
+ */
+export function namesMatch(idName: string, ownerName: string): boolean {
+  const a = normalizeName(idName).split(" ").filter(Boolean);
+  const b = normalizeName(ownerName).split(" ").filter(Boolean);
+  if (a.length === 0 || b.length === 0) return false;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.length < 2) return false;
+  const pool = new Set(long);
+  return short.every((w) => pool.has(w));
+}
+
+const AGENCY_PATTERNS: { re: RegExp; label: string }[] = [
+  { re: /comision/i, label: "comision" },
+  { re: /exclusivitate|exclusiv prin/i, label: "exclusivitate" },
+  { re: /agen[tț]ie|agent imobiliar|consultant imobiliar/i, label: "agenție" },
+  { re: /v[aă] a[sș]tept[aă]m la (sediu|birou)/i, label: "birou" },
+  { re: /tax[aă] de vizionare/i, label: "taxă de vizionare" },
+  { re: /clien[tț]ii no[sș]tri|portofoliul nostru/i, label: "portofoliu" },
+  { re: /colaborare cu agen/i, label: "colaborare agenții" },
+];
+
+/** Întoarce semnalele de „limbaj de agenție” găsite într-un text. */
+export function agencySignals(text: string): string[] {
+  const found = new Set<string>();
+  for (const { re, label } of AGENCY_PATTERNS) if (re.test(text)) found.add(label);
+  return [...found];
+}
+
+export function formatEur(n: number): string {
+  return new Intl.NumberFormat("ro-RO", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
+}
+
+export const SECTORS = ["Sector 1", "Sector 2", "Sector 3", "Sector 4", "Sector 5", "Sector 6", "Ilfov"] as const;
+export const MAX_ACTIVE_LISTINGS = 3;
+export const EXTRACT_MAX_AGE_DAYS = 30;

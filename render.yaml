@@ -1,0 +1,31 @@
+# Render Blueprint: site Next.js + Postgres, regiunea Frankfurt (date în UE).
+# Pentru beta: schimbă plan la "starter" (web) și "basic-256mb" (baza de date).
+databases:
+  - name: proprietari-db
+    region: frankfurt
+    plan: free
+    databaseName: proprietari
+    user: proprietari
+
+services:
+  - type: web
+    name: proprietari-verificati
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run db:migrate:prod && npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: proprietari-db
+          property: connectionString
+      - key: SESSION_PASSWORD
+        generateValue: true
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

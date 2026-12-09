@@ -1,0 +1,170 @@
+import Link from "next/link";
+import { requireUser } from "@/lib/auth";
+import { latestIdentity, ownerListings, ownerProperties } from "@/lib/owner";
+import { setListingStatus } from "@/app/actions/owner";
+import { Badge, Card, StatusBadge, VerifiedBadge } from "@/components/ui";
+import { formatEur, MAX_ACTIVE_LISTINGS } from "@/lib/text";
+
+export const metadata = { title: "Contul meu" };
+
+function Step({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
+  return (
+    <li className="flex gap-4">
+      <span
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+          done ? "bg-emerald-700 text-white" : "bg-stone-200 text-stone-700"
+        }`}
+      >
+        {done ? "✓" : n}
+      </span>
+      <div className="flex-1 space-y-1 pb-2">
+        <p className="font-medium">{title}</p>
+        <div className="text-sm text-stone-600">{children}</div>
+      </div>
+    </li>
+  );
+}
+
+export default async function Page() {
+  const user = await requireUser(["owner", "admin"]);
+  const [identity, properties, listings] = await Promise.all([
+    latestIdentity(user.id),
+    ownerProperties(user.id),
+    ownerListings(user.id),
+  ]);
+  const idOk = identity?.status === "approved";
+  const verifiedProps = properties.filter((p) => p.checkStatus === "approved");
+  const active = listings.filter((l) => l.status === "published").length;
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold">Bună, {user.fullName.split(" ")[0]}</h1>
+        {idOk && verifiedProps.length > 0 && <VerifiedBadge />}
+      </div>
+
+      <Card>
+        <h2 className="mb-4 font-semibold">Pașii până la primul anunț</h2>
+        <ol className="space-y-3">
+          <Step n={1} title="Cont creat" done>
+            Telefonul se confirmă prin SMS în curând.
+          </Step>
+          <Step n={2} title="Identitate" done={idOk}>
+            {!identity && (
+              <Link href="/proprietar/identitate" className="font-medium text-emerald-800 underline">
+                Confirmă-ți identitatea
+              </Link>
+            )}
+            {identity?.status === "pending" && <>Trimisă, o verificăm. <StatusBadge status="pending" /></>}
+            {identity?.status === "declined" && (
+              <>
+                Respinsă{identity.note ? `: ${identity.note}` : ""}.{" "}
+                <Link href="/proprietar/identitate" className="underline">Trimite din nou</Link>
+              </>
+            )}
+            {idOk && <>Verificată pe numele {identity!.verifiedName}.</>}
+          </Step>
+          <Step n={3} title="Dovada proprietății" done={verifiedProps.length > 0}>
+            {properties.length === 0 ? (
+              <Link href="/proprietar/proprietate/noua" className="font-medium text-emerald-800 underline">
+                Adaugă locuința și extrasul de carte funciară
+              </Link>
+            ) : (
+              <>Vezi mai jos starea fiecărei locuințe.</>
+            )}
+          </Step>
+          <Step n={4} title="Anunț publicat" done={active > 0}>
+            Poți avea maxim {MAX_ACTIVE_LISTINGS} anunțuri active.
+          </Step>
+        </ol>
+      </Card>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Locuințele mele</h2>
+          <Link href="/proprietar/proprietate/noua" className="text-sm font-medium text-emerald-800 underline">
+            Adaugă o locuință
+          </Link>
+        </div>
+        {properties.length === 0 && <p className="text-sm text-stone-600">Nicio locuință adăugată încă.</p>}
+        <div className="grid gap-3 md:grid-cols-2">
+          {properties.map((p) => (
+            <Card key={p.id} className="space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-medium capitalize">{p.kind}, {p.sector}</p>
+                  <p className="text-sm text-stone-600">{p.address}</p>
+                  <p className="text-xs text-stone-500">CF {p.cfNumber}</p>
+                </div>
+                {p.checkStatus && <StatusBadge status={p.checkStatus} />}
+              </div>
+              {p.checkStatus === "manual_review" && (
+                <p className="text-sm text-stone-600">Un coleg verifică extrasul, de obicei în mai puțin de 24 de ore.</p>
+              )}
+              {p.checkStatus === "rejected" && p.decisionReason && (
+                <p className="text-sm text-red-800">Motiv: {p.decisionReason}</p>
+              )}
+              {p.checkStatus === "approved" && (
+                idOk ? (
+                  <Link
+                    href={`/proprietar/anunt/nou?proprietate=${p.id}`}
+                    className="inline-block rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-800"
+                  >
+                    Creează anunțul
+                  </Link>
+                ) : (
+                  <p className="text-sm text-stone-600">Poți crea anunțul după ce îți verificăm identitatea.</p>
+                )
+              )}
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Anunțurile mele</h2>
+        {listings.length === 0 && <p className="text-sm text-stone-600">Niciun anunț încă.</p>}
+        <div className="space-y-3">
+          {listings.map((l) => (
+            <Card key={l.id} className="flex flex-wrap items-center gap-4">
+              {l.coverId ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={`/api/foto/${l.coverId}`} alt="" className="h-16 w-24 rounded-md object-cover" />
+              ) : (
+                <div className="h-16 w-24 rounded-md bg-stone-100" />
+              )}
+              <div className="min-w-0 flex-1">
+                <Link href={`/anunturi/${l.id}`} className="font-medium hover:underline">{l.title}</Link>
+                <p className="text-sm text-stone-600">
+                  {formatEur(l.priceEur)} · {l.rooms} camere · {Number(l.areaM2)} m² · {l.photoCount} poze
+                </p>
+                {l.flags.length > 0 && (
+                  <p className="text-xs text-amber-800">În verificare de către un coleg înainte de publicare.</p>
+                )}
+              </div>
+              <StatusBadge status={l.status} />
+              <form action={setListingStatus} className="flex gap-2">
+                <input type="hidden" name="id" value={l.id} />
+                {l.status !== "published" ? (
+                  <button
+                    name="status"
+                    value="published"
+                    disabled={l.flags.length > 0 || active >= MAX_ACTIVE_LISTINGS}
+                    className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+                  >
+                    Publică
+                  </button>
+                ) : (
+                  <button name="status" value="paused" className="rounded-md border border-stone-300 px-3 py-1.5 text-sm">
+                    Pune pe pauză
+                  </button>
+                )}
+              </form>
+            </Card>
+          ))}
+        </div>
+        {active >= MAX_ACTIVE_LISTINGS && <Badge tone="amber">Ai atins limita de {MAX_ACTIVE_LISTINGS} anunțuri active.</Badge>}
+      </section>
+    </div>
+  );
+}
