@@ -1,0 +1,18 @@
+# Reamintiri pentru vizionări (cu o zi și cu 2 ore înainte). Site-ul de pe Render (plan gratuit)
+# nu are cron propriu, așa că îl apelăm de aici din oră în oră. Apelurile în plus nu trimit nimic de două ori.
+name: Remindere vizionări
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+jobs:
+  remindere:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trimite reamintirile scadente
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://proprietari-verificati.onrender.com' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        # Serviciul gratuit poate dormi: prima cerere îl trezește (până la ~1 minut).
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 120 "$SITE_URL/api/cron/vizionari?cheie=$CRON_SECRET"

@@ -179,6 +179,9 @@ export default async function Page({ searchParams }: PageProps<"/proprietar">) {
                 )}
               </div>
               <StatusBadge status={l.status} />
+              <Link href={`/proprietar/anunt/${l.id}/vizionari`} className={btnCls("ghost", "min-h-10 text-sm")}>
+                {L("Vizionări", "Viewings")}
+              </Link>
               <form action={setListingStatus} className="flex gap-2">
                 <input type="hidden" name="id" value={l.id} />
                 {l.status !== "published" ? (
