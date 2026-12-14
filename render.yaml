@@ -29,3 +29,8 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Alerte pe e-mail (Resend). Fără ele alertele se salvează, dar nu se trimit.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false

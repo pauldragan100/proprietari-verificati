@@ -2,7 +2,9 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { formatEur } from "@/lib/text";
+import { formatEur, formatPrice, type ListingMode } from "@/lib/text";
+import { FavoriteButton } from "@/components/favorite-button";
+import { VisitSlots } from "@/components/visit-slots";
 import { ActionForm, Submit } from "@/components/form";
 import { btnCls, StatusBadge, VerifiedBadge, inputCls } from "@/components/ui";
 import { Gallery } from "@/components/gallery";
@@ -15,6 +17,7 @@ type Detail = {
   id: string;
   ownerId: string;
   title: string;
+  mode: ListingMode;
   description: string;
   priceEur: number;
   rooms: number;
@@ -33,7 +36,7 @@ export default async function Page({ params }: PageProps<"/anunturi/[id]">) {
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const user = await getCurrentUser();
   const [l] = await sql<Detail[]>`
-    select l.id, l.owner_id, l.title, l.description, l.price_eur, l.rooms, l.area_m2, l.floor, l.year_built,
+    select l.id, l.owner_id, l.title, l.mode, l.description, l.price_eur, l.rooms, l.area_m2, l.floor, l.year_built,
            l.status, p.sector, p.kind, split_part(u.full_name, ' ', 1) as owner_first_name, l.published_at
     from listings l join properties p on p.id = l.property_id join users u on u.id = l.owner_id
     where l.id = ${id}`;
@@ -46,7 +49,10 @@ export default async function Page({ params }: PageProps<"/anunturi/[id]">) {
     : [];
   const existingConversation = conv?.id ?? null;
 
-  const similar = await searchListings({ sector: l.sector ?? undefined, excludeId: l.id }, 3);
+  const [similar, [fav]] = await Promise.all([
+    searchListings({ mode: l.mode, sector: l.sector ?? undefined, excludeId: l.id, userId: user?.id }, 3),
+    user ? sql<{ x: number }[]>`select 1 as x from favorites where user_id = ${user.id} and listing_id = ${id}` : Promise.resolve([]),
+  ]);
   const photoUrls = photos.length ? photos.map((p) => `/api/foto/${p.id}`) : [PLACEHOLDER_PHOTO];
   const area = Number(l.areaM2);
   const where = l.sector?.startsWith("Sector") ? `București › ${l.sector}` : (l.sector ?? "București");
@@ -76,10 +82,10 @@ export default async function Page({ params }: PageProps<"/anunturi/[id]">) {
             <VerifiedBadge label="0% comision" />
           </div>
           <h1 className="mb-1.5 mt-3.5 text-[32px] font-extrabold leading-tight tracking-[-0.01em]">{l.title}</h1>
-          <p className="capitalize text-ink-600">{l.kind} · {l.sector}</p>
+          <p className="text-ink-600"><span className="capitalize">{l.kind}</span> {l.mode === "inchiriere" ? "de închiriat" : "de vânzare"} · {l.sector}</p>
           <div className="mt-3.5 flex flex-wrap items-baseline gap-3">
-            <span className="text-4xl font-extrabold">{formatEur(l.priceEur)}</span>
-            {area > 0 && <span className="font-semibold text-ink-600">{formatEur(Math.round(l.priceEur / area))}/m²</span>}
+            <span className="text-4xl font-extrabold">{formatPrice(l.priceEur, l.mode)}</span>
+            {area > 0 && l.mode === "vanzare" && <span className="font-semibold text-ink-600">{formatEur(Math.round(l.priceEur / area))}/m²</span>}
           </div>
           <dl className="my-6 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
             {[
@@ -134,9 +140,10 @@ export default async function Page({ params }: PageProps<"/anunturi/[id]">) {
             ) : user ? (
               <ActionForm action={startConversation} className="flex flex-col gap-3">
                 <input type="hidden" name="listingId" value={l.id} />
+                <VisitSlots />
                 <label className="flex flex-col gap-1.5 text-[13px] font-bold text-ink-600">
                   Mesajul tău
-                  <textarea name="body" rows={4} required className={inputCls} defaultValue={`Bună ziua, ${l.ownerFirstName}! Sunt interesat de locuință. Se poate programa o vizionare?`} />
+                  <textarea name="body" rows={4} required className={inputCls} defaultValue={`Bună ziua, ${l.ownerFirstName}! Sunt interesat de locuință. Când ar fi posibilă o vizionare?`} />
                 </label>
                 <Submit>Trimite mesaj proprietarului</Submit>
               </ActionForm>
@@ -145,6 +152,7 @@ export default async function Page({ params }: PageProps<"/anunturi/[id]">) {
                 Fă-ți cont ca să-i scrii proprietarului
               </Link>
             )}
+            {!isOwner && <FavoriteButton listingId={l.id} initial={Boolean(fav)} variant="wide" />}
             <p className="text-center text-[13px] text-ink-600">Telefonul tău nu e afișat. Agenții nu au voie să contacteze proprietarii.</p>
           </div>
           <div className="rounded-2xl bg-gold-50 px-[18px] py-4 text-sm leading-normal text-gold-800">

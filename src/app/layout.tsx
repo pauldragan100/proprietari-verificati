@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { logout } from "./actions/auth";
 import { SITE_NAME, SITE_TAGLINE } from "@/lib/site";
 import { unreadCount } from "@/lib/messages";
+import { favoriteCount } from "@/lib/listings";
 import { btnCls } from "@/components/ui";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -39,7 +40,7 @@ function Logo() {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const user = await getCurrentUser();
-  const unread = user ? await unreadCount(user.id) : 0;
+  const [unread, favs] = user ? await Promise.all([unreadCount(user.id), favoriteCount(user.id)]) : [0, 0];
   const isOwner = user && user.role !== "buyer";
   return (
     <html lang="ro" className={`h-full antialiased ${jakarta.variable}`}>
@@ -49,8 +50,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <Logo />
             <nav aria-label="Meniu" className="flex flex-wrap items-center gap-1.5">
               <Link href="/anunturi" className={navLink}>Cumpără</Link>
+              <Link href="/anunturi?tip=inchiriere" className={navLink}>Închiriază</Link>
               <Link href="/#cum" className={navLink}>Cum funcționează</Link>
               {user?.role === "admin" && <Link href="/admin" className={navLink}>Revizuire</Link>}
+              <Link href="/favorite" className={navLink}>
+                Favorite{favs > 0 && ` (${favs})`}
+              </Link>
               {user && (
                 <Link href="/mesaje" className={navLink}>
                   Mesaje

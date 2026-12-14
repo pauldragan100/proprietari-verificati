@@ -80,3 +80,27 @@ export const BUDGETS = [
   { v: "220000", t: "Până la 220.000 €" },
   { v: "350000", t: "Până la 350.000 €" },
 ];
+
+export type ListingMode = "vanzare" | "inchiriere";
+export const isMode = (v: unknown): v is ListingMode => v === "vanzare" || v === "inchiriere";
+
+/** Bugete pentru chirie (euro pe lună). */
+export const RENT_BUDGETS = [
+  { v: "", t: "Orice chirie" },
+  { v: "350", t: "Până la 350 €/lună" },
+  { v: "500", t: "Până la 500 €/lună" },
+  { v: "700", t: "Până la 700 €/lună" },
+  { v: "1000", t: "Până la 1.000 €/lună" },
+  { v: "1500", t: "Până la 1.500 €/lună" },
+];
+
+/** Preț afișat: „118.000 €” la vânzare, „650 €/lună” la închiriere. */
+export function formatPrice(n: number, mode: ListingMode): string {
+  return mode === "inchiriere" ? `${formatEur(n)}/lună` : formatEur(n);
+}
+
+/** Limitele de preț acceptate la publicare. */
+export const PRICE_LIMITS: Record<ListingMode, { min: number; max: number }> = {
+  vanzare: { min: 5000, max: 10_000_000 },
+  inchiriere: { min: 50, max: 20_000 },
+};

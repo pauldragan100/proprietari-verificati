@@ -83,7 +83,7 @@ export default async function Page() {
         </Field>
         <label className="flex items-start gap-2 text-sm text-ink-700">
           <input type="checkbox" name="coOwnersConsent" className="mt-1 accent-navy-700" />
-          <span>Ceilalți coproprietari sunt de acord cu vânzarea (doar dacă există coproprietari).</span>
+          <span>Ceilalți coproprietari sunt de acord cu vânzarea sau închirierea (doar dacă există coproprietari).</span>
         </label>
         <label className="flex items-start gap-2 text-sm text-ink-700">
           <input type="checkbox" name="noAgencyContract" className="mt-1 accent-navy-700" />

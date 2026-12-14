@@ -2,9 +2,9 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { latestIdentity, ownerListings, ownerProperties } from "@/lib/owner";
 import { setListingStatus } from "@/app/actions/owner";
-import { Badge, btnCls, Card, StatusBadge, VerifiedBadge } from "@/components/ui";
+import { Badge, btnCls, Card, CheckIcon, StatusBadge, VerifiedBadge } from "@/components/ui";
 import { OwnerSteps } from "@/components/owner-steps";
-import { formatEur, MAX_ACTIVE_LISTINGS } from "@/lib/text";
+import { formatPrice, MAX_ACTIVE_LISTINGS } from "@/lib/text";
 
 export const metadata = { title: "Contul meu" };
 
@@ -26,7 +26,8 @@ function Step({ n, title, done, children }: { n: number; title: string; done: bo
   );
 }
 
-export default async function Page() {
+export default async function Page({ searchParams }: PageProps<"/proprietar">) {
+  const { trimis } = await searchParams;
   const user = await requireUser(["owner", "admin"]);
   const [identity, properties, listings] = await Promise.all([
     latestIdentity(user.id),
@@ -44,6 +45,21 @@ export default async function Page() {
         {idOk && verifiedProps.length > 0 && <VerifiedBadge />}
       </div>
 
+      {trimis === "1" && (
+        <div className="rounded-[20px] border border-gold-200 bg-gold-50 p-7 text-center">
+          <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-gold-100 text-navy-700">
+            <CheckIcon className="h-8 w-8" />
+          </span>
+          <h2 className="mb-1.5 mt-3.5 text-[26px] font-extrabold">Locuința a fost trimisă spre verificare</h2>
+          <p className="mb-5 text-ink-600">Un coleg confirmă extrasul, de obicei în mai puțin de 24 de ore. Apoi creezi anunțul.</p>
+          <div className="mx-auto flex max-w-[420px] flex-col gap-3 text-left text-[15px]">
+            <div className="flex gap-2.5"><b className="text-navy-700">✓</b>Extrasul de carte funciară primit</div>
+            <div className="flex gap-2.5"><b className="text-gold-600">●</b>AI-ul citește extrasul CF</div>
+            <div className="flex gap-2.5 text-ink-600"><b>○</b>Confirmare finală de la echipă</div>
+            <div className="flex gap-2.5 text-ink-600"><b>○</b>Creezi anunțul și primește insigna aurie</div>
+          </div>
+        </div>
+      )}
       <OwnerSteps
         current={!idOk && !identity ? 1 : properties.length === 0 ? 2 : verifiedProps.length === 0 ? 3 : 4}
         done={[
@@ -148,7 +164,7 @@ export default async function Page() {
               <div className="min-w-0 flex-1">
                 <Link href={`/anunturi/${l.id}`} className="font-medium hover:underline">{l.title}</Link>
                 <p className="text-sm text-ink-600">
-                  {formatEur(l.priceEur)} · {l.rooms} camere · {Number(l.areaM2)} m² · {l.photoCount} poze
+                  {formatPrice(l.priceEur, l.mode)} · {l.rooms} camere · {Number(l.areaM2)} m² · {l.photoCount} poze
                 </p>
                 {l.flags.length > 0 && (
                   <p className="text-xs text-amber-800">În verificare de către un coleg înainte de publicare.</p>

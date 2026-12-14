@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { searchListings } from "@/lib/listings";
 import { ListingCard } from "@/components/listing-card";
-import { btnCls, CheckIcon, inputCls, ShieldIcon } from "@/components/ui";
-import { BUDGETS, SECTORS } from "@/lib/text";
-
-const fld = "flex flex-col gap-1.5 text-[13px] font-bold text-ink-600";
+import { btnCls, CheckIcon, ShieldIcon } from "@/components/ui";
+import { HeroSearch } from "@/components/hero-search";
+import { getCurrentUser } from "@/lib/auth";
+import { SECTORS } from "@/lib/text";
 
 function StepItem({ n, title, text, dark }: { n: number; title: string; text: string; dark?: boolean }) {
   return (
@@ -25,7 +25,8 @@ function StepItem({ n, title, text, dark }: { n: number; title: string; text: st
 }
 
 export default async function Home() {
-  const latest = await searchListings({}, 8);
+  const user = await getCurrentUser();
+  const latest = await searchListings({ userId: user?.id }, 8);
   return (
     <div>
       <section className="bleed -mt-8 overflow-hidden bg-ink-50 pb-16 pt-14">
@@ -42,27 +43,7 @@ export default async function Home() {
               Fiecare vânzător își dovedește proprietatea cu extras de carte funciară. Fără agenți, fără comision, fără
               surprize.
             </p>
-            <form action="/anunturi" className="max-w-[620px] rounded-[20px] bg-white p-3.5 shadow-[0_20px_50px_rgba(14,26,51,.12)]">
-              <div className="flex flex-wrap gap-2.5">
-                <label className={`${fld} flex-[2_1_220px]`}>
-                  Unde cauți?
-                  <input name="q" placeholder="Cartier sau sector, ex. Floreasca" className={inputCls} />
-                </label>
-                <label className={`${fld} flex-[1_1_150px]`}>
-                  Buget
-                  <select name="pretMax" defaultValue="" className={inputCls}>
-                    {BUDGETS.map((b) => <option key={b.v} value={b.v}>{b.t}</option>)}
-                  </select>
-                </label>
-                <button className={btnCls("primary", "min-h-[50px] flex-[1_1_120px] self-end")}>
-                  <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6}>
-                    <circle cx="11" cy="11" r="7" />
-                    <path d="M20 20l-4-4" />
-                  </svg>
-                  Caută
-                </button>
-              </div>
-            </form>
+            <HeroSearch />
             <div className="mt-[18px] flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-ink-600">Caută în:</span>
               {SECTORS.map((s) => (
@@ -77,11 +58,17 @@ export default async function Home() {
             </div>
           </div>
           <div className="relative mx-auto w-full max-w-[460px] flex-[1_1_380px]">
-            <div className="-rotate-2 overflow-hidden rounded-[18px] border border-ink-200 bg-white shadow-[0_20px_50px_rgba(14,26,51,.16)]">
-              {/* Fotografie Unsplash (licență liberă), decorativă. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/img/hero.jpg" alt="" className="aspect-[4/3.6] w-full object-cover" />
-            </div>
+            {latest[0] ? (
+              <div className="-rotate-2">
+                <ListingCard l={latest[0]} />
+              </div>
+            ) : (
+              <div className="-rotate-2 overflow-hidden rounded-[18px] border border-ink-200 bg-white shadow-[0_20px_50px_rgba(14,26,51,.16)]">
+                {/* Fotografie Unsplash (licență liberă), decorativă, cât timp nu există anunțuri. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/img/hero.jpg" alt="" className="aspect-[4/3.6] w-full object-cover" />
+              </div>
+            )}
             <div className="absolute -left-2 top-[36%] flex items-center gap-2.5 rounded-[14px] bg-white px-3.5 py-3 text-sm font-bold shadow-[0_12px_30px_rgba(14,26,51,.16)] sm:-left-[18px]">
               <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-gold-100 text-navy-700">
                 <ShieldIcon className="h-[18px] w-[18px]" />
@@ -148,11 +135,11 @@ export default async function Home() {
         <h2 className="mb-6 text-[30px] font-extrabold tracking-[-0.01em]">Cum funcționează</h2>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-5">
           <div className="rounded-[20px] bg-ink-50 p-7">
-            <h3 className="mb-[18px] text-xl font-bold">Pentru cumpărători</h3>
+            <h3 className="mb-[18px] text-xl font-bold">Pentru cumpărători și chiriași</h3>
             <div className="flex flex-col gap-4">
-              <StepItem n={1} title="Cauți după filtre" text="Sector, buget, număr de camere." />
+              <StepItem n={1} title="Cauți pe hartă sau după filtre" text="Cumpărare sau chirie, sector, buget, camere." />
               <StepItem n={2} title="Vezi ce am verificat" text="Fiecare anunț arată verificările făcute." />
-              <StepItem n={3} title="Scrii direct proprietarului" text="Telefonul tău rămâne privat." />
+              <StepItem n={3} title="Scrii direct proprietarului" text="Și propui o oră pentru vizionare." />
             </div>
           </div>
           <div className="rounded-[20px] bg-navy-900 p-7 text-white">
