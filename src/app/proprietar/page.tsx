@@ -51,6 +51,7 @@ export default async function Page({ searchParams }: PageProps<"/proprietar">) {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[30px] font-extrabold tracking-[-0.01em]">{L("Bună", "Hi")}, {user.fullName.split(" ")[0]}</h1>
         {idOk && verifiedProps.length > 0 && <VerifiedBadge />}
+        <Link href="/cont/parola" className="ml-auto text-sm text-navy-700 underline">{L("Schimbă parola", "Change password")}</Link>
       </div>
 
       {trimis === "1" && (
