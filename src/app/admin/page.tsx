@@ -33,24 +33,24 @@ export default async function Page() {
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-semibold">Revizuire umană</h1>
-      <p className="text-sm text-stone-600">Țintă: răspuns sub 24 de ore. AI-ul nu respinge singur cazurile neclare; decizia e aici.</p>
+      <h1 className="text-[28px] font-extrabold tracking-[-0.01em]">Revizuire umană</h1>
+      <p className="text-sm text-ink-600">Țintă: răspuns sub 24 de ore. AI-ul nu respinge singur cazurile neclare; decizia e aici.</p>
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Extrase CF de verificat ({checks.length})</h2>
-        {checks.length === 0 && <p className="text-sm text-stone-600">Nimic în coadă.</p>}
+        {checks.length === 0 && <p className="text-sm text-ink-600">Nimic în coadă.</p>}
         {checks.map((c) => (
           <Card key={c.id} className="flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-1">
               <Link href={`/admin/caz/${c.id}`} className="font-medium hover:underline">{c.fullName}</Link>
-              <p className="text-sm text-stone-600">{c.address} · {c.sector}</p>
+              <p className="text-sm text-ink-600">{c.address} · {c.sector}</p>
               <div className="mt-1 flex flex-wrap gap-1">{c.aiFlags.map((f) => <Badge key={f} tone="amber">{f}</Badge>)}</div>
             </div>
-            <span className={`text-sm ${c.hoursWaiting > 24 ? "font-semibold text-red-700" : "text-stone-500"}`}>
+            <span className={`text-sm ${c.hoursWaiting > 24 ? "font-semibold text-red-700" : "text-ink-500"}`}>
               acum {c.hoursWaiting} h
             </span>
             <StatusBadge status={c.status} />
-            <Link href={`/admin/caz/${c.id}`} className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white">Deschide</Link>
+            <Link href={`/admin/caz/${c.id}`} className="rounded-xl font-bold bg-navy-700 px-4 py-2 text-sm font-medium text-white">Deschide</Link>
           </Card>
         ))}
       </section>
@@ -61,12 +61,12 @@ export default async function Page() {
           <Card key={i.id} className="flex flex-wrap items-center gap-3">
             <div className="flex-1">
               <p className="font-medium">{i.verifiedName}</p>
-              <p className="text-sm text-stone-600">{i.email}{i.hasPendingCheck && " · are și un extras CF în coadă (decide acolo)"}</p>
+              <p className="text-sm text-ink-600">{i.email}{i.hasPendingCheck && " · are și un extras CF în coadă (decide acolo)"}</p>
             </div>
             <form action={decideIdentity} className="flex gap-2">
               <input type="hidden" name="id" value={i.id} />
-              <button name="decision" value="approved" className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm text-white">Confirmă</button>
-              <button name="decision" value="declined" className="rounded-md border border-stone-300 px-3 py-1.5 text-sm">Respinge</button>
+              <button name="decision" value="approved" className="rounded-xl font-bold bg-navy-700 px-4 py-2 text-sm text-white">Confirmă</button>
+              <button name="decision" value="declined" className="rounded-xl font-bold border border-ink-300 px-4 py-2 text-sm">Respinge</button>
             </form>
           </Card>
         ))}
@@ -82,8 +82,8 @@ export default async function Page() {
             </div>
             <form action={clearListingFlags} className="flex gap-2">
               <input type="hidden" name="id" value={l.id} />
-              <button name="action" value="clear" className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm text-white">E în regulă</button>
-              <button name="action" value="remove" className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-800">Șterge anunțul</button>
+              <button name="action" value="clear" className="rounded-xl font-bold bg-navy-700 px-4 py-2 text-sm text-white">E în regulă</button>
+              <button name="action" value="remove" className="rounded-xl font-bold border border-red-300 px-4 py-2 text-sm text-red-800">Șterge anunțul</button>
             </form>
           </Card>
         ))}
@@ -93,16 +93,16 @@ export default async function Page() {
         <h2 className="text-lg font-semibold">Mesaje reținute de AI ({held.length})</h2>
         {held.map((m) => (
           <Card key={m.id} className="space-y-2">
-            <p className="text-sm text-stone-600">
+            <p className="text-sm text-ink-600">
               <strong>{m.senderName}</strong> ({m.senderEmail}) despre „{m.title}”
               {m.moderation?.verdict && <> · <Badge tone="red">{m.moderation.verdict}</Badge> {m.moderation.reason}</>}
             </p>
-            <p className="whitespace-pre-line rounded-md bg-stone-50 p-2 text-sm">{m.body}</p>
+            <p className="whitespace-pre-line rounded-xl font-bold bg-ink-50 p-2 text-sm">{m.body}</p>
             <form action={reviewHeldMessage} className="flex flex-wrap gap-2">
               <input type="hidden" name="id" value={m.id} />
-              <button name="action" value="release" className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm text-white">E în regulă, livrează</button>
-              <button name="action" value="remove" className="rounded-md border border-stone-300 px-3 py-1.5 text-sm">Șterge mesajul</button>
-              <button name="action" value="suspend" className="rounded-md bg-red-700 px-3 py-1.5 text-sm text-white">Șterge și suspendă contul</button>
+              <button name="action" value="release" className="rounded-xl font-bold bg-navy-700 px-4 py-2 text-sm text-white">E în regulă, livrează</button>
+              <button name="action" value="remove" className="rounded-xl font-bold border border-ink-300 px-4 py-2 text-sm">Șterge mesajul</button>
+              <button name="action" value="suspend" className="rounded-xl font-bold bg-red-700 px-4 py-2 text-sm text-white">Șterge și suspendă contul</button>
             </form>
           </Card>
         ))}
@@ -114,12 +114,12 @@ export default async function Page() {
           <Card key={r.id} className="flex flex-wrap items-center gap-3">
             <div className="flex-1">
               <p className="font-medium"><Badge tone="red">{r.reason}</Badge> <Link href={`/anunturi/${r.listingId}`} className="hover:underline">{r.title}</Link></p>
-              {r.details && <p className="text-sm text-stone-600">{r.details}</p>}
+              {r.details && <p className="text-sm text-ink-600">{r.details}</p>}
             </div>
             <form action={decideReport} className="flex gap-2">
               <input type="hidden" name="id" value={r.id} />
-              <button name="decision" value="confirmed" className="rounded-md bg-red-700 px-3 py-1.5 text-sm text-white">Confirmă (șterge + suspendă)</button>
-              <button name="decision" value="dismissed" className="rounded-md border border-stone-300 px-3 py-1.5 text-sm">Respinge</button>
+              <button name="decision" value="confirmed" className="rounded-xl font-bold bg-red-700 px-4 py-2 text-sm text-white">Confirmă (șterge + suspendă)</button>
+              <button name="decision" value="dismissed" className="rounded-xl font-bold border border-ink-300 px-4 py-2 text-sm">Respinge</button>
             </form>
           </Card>
         ))}

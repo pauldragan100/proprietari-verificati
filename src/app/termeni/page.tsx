@@ -2,9 +2,9 @@ export const metadata = { title: "Termeni și condiții" };
 
 export default function Page() {
   return (
-    <article className="mx-auto max-w-2xl space-y-4 text-stone-800">
-      <h1 className="text-2xl font-semibold">Termeni și condiții (ciornă)</h1>
-      <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+    <article className="mx-auto max-w-2xl space-y-4 text-ink-800">
+      <h1 className="text-[28px] font-extrabold tracking-[-0.01em]">Termeni și condiții (ciornă)</h1>
+      <p className="rounded-xl font-bold bg-amber-50 p-3 text-sm text-amber-900">
         Text provizoriu pentru beta. Versiunea finală se scrie împreună cu un avocat înainte de lansarea publică.
       </p>
       <ul className="list-disc space-y-2 pl-5">

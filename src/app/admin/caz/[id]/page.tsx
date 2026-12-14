@@ -49,14 +49,14 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
     <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
       <div className="space-y-4">
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold">Caz: {c.fullName}</h1>
+          <h1 className="text-[28px] font-extrabold tracking-[-0.01em]">Caz: {c.fullName}</h1>
           <StatusBadge status={c.status} />
         </div>
         <div className="flex flex-wrap gap-1">{c.aiFlags.map((f) => <Badge key={f} tone="amber">{f}</Badge>)}</div>
 
         <Card className="space-y-3 text-sm">
           <h2 className="font-semibold">Ce verifici în extras</h2>
-          <ol className="list-decimal space-y-1 pl-5 text-stone-700">
+          <ol className="list-decimal space-y-1 pl-5 text-ink-700">
             <li>Partea a II-a: <strong>{c.identityName ?? c.fullName}</strong> apare printre proprietari?</li>
             <li>Numărul CF din extras e <strong>{c.cfNumber}</strong>{c.cfUat ? ` (UAT ${c.cfUat})` : ""}?</li>
             <li>Adresa din extras corespunde cu: <strong>{c.address}</strong>?</li>
@@ -72,27 +72,27 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
         {docs.length > 0 ? (
           docs.map((d) => (
             <div key={d.id} className="space-y-2">
-              <a href={`/api/documente/${d.id}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-emerald-800 underline">
+              <a href={`/api/documente/${d.id}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-navy-700 underline">
                 Deschide {d.filename} ({Math.round(d.sizeBytes / 1024)} KB) într-o filă nouă
               </a>
-              <iframe src={`/api/documente/${d.id}`} className="h-[70vh] w-full rounded-lg border border-stone-200 bg-white" title="Extras CF" />
+              <iframe src={`/api/documente/${d.id}`} className="h-[70vh] w-full rounded-lg border border-ink-200 bg-white" title="Extras CF" />
             </div>
           ))
         ) : (
-          <p className="text-sm text-stone-600">Documentul a fost șters după decizie.</p>
+          <p className="text-sm text-ink-600">Documentul a fost șters după decizie.</p>
         )}
 
       </div>
 
       <aside className="space-y-4">
         <Card className="space-y-1 text-sm">
-          <p><span className="text-stone-500">Cont:</span> {c.fullName}</p>
-          <p><span className="text-stone-500">E-mail:</span> {c.email}</p>
-          <p><span className="text-stone-500">Telefon:</span> {c.phone ?? "–"}</p>
-          <p><span className="text-stone-500">Nume din buletin:</span> {c.identityName ?? "netrimis"} {c.identityStatus && <StatusBadge status={c.identityStatus} />}</p>
-          <p><span className="text-stone-500">Locuință:</span> {c.kind}, {c.sector}</p>
-          <p><span className="text-stone-500">Coproprietari:</span> {c.isCoOwner ? c.coOwnerNames : "nu"}</p>
-          <p><span className="text-stone-500">Fără contract de intermediere:</span> {c.noAgencyContract ? "declarat" : "nu"}</p>
+          <p><span className="text-ink-500">Cont:</span> {c.fullName}</p>
+          <p><span className="text-ink-500">E-mail:</span> {c.email}</p>
+          <p><span className="text-ink-500">Telefon:</span> {c.phone ?? "–"}</p>
+          <p><span className="text-ink-500">Nume din buletin:</span> {c.identityName ?? "netrimis"} {c.identityStatus && <StatusBadge status={c.identityStatus} />}</p>
+          <p><span className="text-ink-500">Locuință:</span> {c.kind}, {c.sector}</p>
+          <p><span className="text-ink-500">Coproprietari:</span> {c.isCoOwner ? c.coOwnerNames : "nu"}</p>
+          <p><span className="text-ink-500">Fără contract de intermediere:</span> {c.noAgencyContract ? "declarat" : "nu"}</p>
         </Card>
 
         {open && (
@@ -108,14 +108,14 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
               )}
               <textarea name="reason" rows={3} className={inputCls} placeholder="Motivul (obligatoriu la respingere; îl vede proprietarul)" />
               <div className="flex gap-2">
-                <button name="decision" value="approved" className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white">
+                <button name="decision" value="approved" className="rounded-xl font-bold bg-navy-700 px-4 py-2 text-sm font-medium text-white">
                   Verificat
                 </button>
-                <button name="decision" value="rejected" className="rounded-md bg-red-700 px-4 py-2 text-sm font-medium text-white">
+                <button name="decision" value="rejected" className="rounded-xl font-bold bg-red-700 px-4 py-2 text-sm font-medium text-white">
                   Respins
                 </button>
               </div>
-              <p className="text-xs text-stone-500">După decizie, extrasul se șterge automat. Păstrăm doar rezultatul, numărul CF și data.</p>
+              <p className="text-xs text-ink-500">După decizie, extrasul se șterge automat. Păstrăm doar rezultatul, numărul CF și data.</p>
             </form>
           </Card>
         )}
@@ -146,26 +146,26 @@ function AiPanel({ result, caseId, open }: { result: Record<string, unknown> | n
         {open && aiConfigured() && (
           <form action={rerunAi}>
             <input type="hidden" name="id" value={caseId} />
-            <button className="rounded-md border border-stone-300 px-3 py-1 text-xs">Citește din nou</button>
+            <button className="rounded-xl font-bold border border-ink-300 px-3 py-1 text-xs">Citește din nou</button>
           </form>
         )}
       </div>
-      {!aiConfigured() && <p className="text-stone-600">AI-ul nu e configurat (lipsește ANTHROPIC_API_KEY). Verifici manual.</p>}
-      {aiConfigured() && !a && <p className="text-stone-600">Încă nicio citire (rulează în fundal, câteva zeci de secunde) sau citirea a eșuat.</p>}
+      {!aiConfigured() && <p className="text-ink-600">AI-ul nu e configurat (lipsește ANTHROPIC_API_KEY). Verifici manual.</p>}
+      {aiConfigured() && !a && <p className="text-ink-600">Încă nicio citire (rulează în fundal, câteva zeci de secunde) sau citirea a eșuat.</p>}
       {a && (
         <dl className="grid grid-cols-[160px_1fr] gap-x-3 gap-y-1">
-          <dt className="text-stone-500">Extras CF valid ca formă</dt><dd>{a.isLandRegistryExtract ? "da" : "NU"}</dd>
-          <dt className="text-stone-500">Nr. CF / UAT</dt><dd>{a.cfNumber ?? "–"} {a.uat ? `· ${a.uat}` : ""}</dd>
-          <dt className="text-stone-500">Adresa</dt><dd>{a.address ?? "–"}</dd>
-          <dt className="text-stone-500">Emis la</dt><dd>{a.issuedOn ?? "–"}</dd>
-          <dt className="text-stone-500">Proprietari</dt>
+          <dt className="text-ink-500">Extras CF valid ca formă</dt><dd>{a.isLandRegistryExtract ? "da" : "NU"}</dd>
+          <dt className="text-ink-500">Nr. CF / UAT</dt><dd>{a.cfNumber ?? "–"} {a.uat ? `· ${a.uat}` : ""}</dd>
+          <dt className="text-ink-500">Adresa</dt><dd>{a.address ?? "–"}</dd>
+          <dt className="text-ink-500">Emis la</dt><dd>{a.issuedOn ?? "–"}</dd>
+          <dt className="text-ink-500">Proprietari</dt>
           <dd>{(a.owners ?? []).map((o, i) => <div key={i}>{o}{a.ownershipShares?.[i] ? ` (${a.ownershipShares[i]})` : ""}</div>)}</dd>
-          <dt className="text-stone-500">Sarcini</dt><dd>{a.encumbrances?.length ? a.encumbrances.join("; ") : "niciuna"}</dd>
-          <dt className="text-stone-500">Semnătură menționată</dt><dd>{a.signatureMentioned ? "da" : "nu"}</dd>
-          <dt className="text-stone-500">Observații</dt><dd>{a.concerns?.length ? a.concerns.join("; ") : "–"}</dd>
+          <dt className="text-ink-500">Sarcini</dt><dd>{a.encumbrances?.length ? a.encumbrances.join("; ") : "niciuna"}</dd>
+          <dt className="text-ink-500">Semnătură menționată</dt><dd>{a.signatureMentioned ? "da" : "nu"}</dd>
+          <dt className="text-ink-500">Observații</dt><dd>{a.concerns?.length ? a.concerns.join("; ") : "–"}</dd>
         </dl>
       )}
-      <p className="text-xs text-stone-500">AI-ul doar citește și semnalează. Decizia e a ta; semnătura electronică o verifici în Adobe Reader.</p>
+      <p className="text-xs text-ink-500">AI-ul doar citește și semnalează. Decizia e a ta; semnătura electronică o verifici în Adobe Reader.</p>
     </Card>
   );
 }

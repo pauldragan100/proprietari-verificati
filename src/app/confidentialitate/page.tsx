@@ -2,9 +2,9 @@ export const metadata = { title: "Politica de confidențialitate" };
 
 export default function Page() {
   return (
-    <article className="mx-auto max-w-2xl space-y-4 text-stone-800">
-      <h1 className="text-2xl font-semibold">Politica de confidențialitate (ciornă)</h1>
-      <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+    <article className="mx-auto max-w-2xl space-y-4 text-ink-800">
+      <h1 className="text-[28px] font-extrabold tracking-[-0.01em]">Politica de confidențialitate (ciornă)</h1>
+      <p className="rounded-xl font-bold bg-amber-50 p-3 text-sm text-amber-900">
         Text provizoriu pentru beta. Versiunea finală, evaluarea de impact (DPIA) și responsabilul cu protecția datelor
         se stabilesc cu un avocat înainte de lansarea publică.
       </p>

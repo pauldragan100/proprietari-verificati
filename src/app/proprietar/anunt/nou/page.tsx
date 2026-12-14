@@ -3,7 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { canPublishFor } from "@/lib/owner";
 import { ActionForm, Submit } from "@/components/form";
-import { Card, Field, inputCls } from "@/components/ui";
+import { Field, inputCls } from "@/components/ui";
+import { OwnerSteps, PublishShell } from "@/components/owner-steps";
 import { createListing } from "@/app/actions/owner";
 import { DescriptionAssistant } from "@/components/description-assistant";
 import { aiConfigured } from "@/lib/ai";
@@ -20,38 +21,51 @@ export default async function Page({ searchParams }: PageProps<"/proprietar/anun
   if (!(await canPublishFor(user.id, prop.id)).ok) redirect("/proprietar");
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">Anunț nou</h1>
-        <p className="text-sm text-stone-600 capitalize">{prop.kind}, {prop.sector} · {prop.address}</p>
-      </div>
-      <Card>
-        <ActionForm action={createListing} encType="multipart/form-data">
-          <input type="hidden" name="propertyId" value={prop.id} />
-          <Field label="Titlu">
-            <input name="title" required maxLength={100} className={inputCls} placeholder="Apartament 2 camere, renovat, lângă metrou Titan" />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Preț (EUR)"><input name="priceEur" type="number" min={5000} required className={inputCls} /></Field>
-            <Field label="Camere"><input name="rooms" type="number" min={1} max={10} required className={inputCls} /></Field>
-            <Field label="Suprafață utilă (m²)"><input name="areaM2" type="number" step="0.01" min={10} required className={inputCls} /></Field>
-            <Field label="Etaj"><input name="floor" className={inputCls} placeholder="3/8" /></Field>
-            <Field label="An construcție"><input name="yearBuilt" type="number" min={1850} max={2030} className={inputCls} /></Field>
-          </div>
-          <DescriptionAssistant propertyId={prop.id} enabled={aiConfigured()} />
-          <Field label="Descriere" hint="Minim 80 de caractere. Scrie-o tu sau folosește asistentul de mai sus.">
-            <textarea name="description" required rows={8} className={inputCls} />
-          </Field>
-          <Field label="Fotografii (3–12, JPG/PNG/WebP, max 6 MB fiecare)">
-            <input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple required className="block text-sm" />
-          </Field>
-          <p className="text-xs text-stone-500">
-            Interzis: comision, „taxă de vizionare”, „comision zero la cumpărător”. Anunțul se salvează ca ciornă; îl
-            publici din contul tău.
-          </p>
+    <PublishShell
+      title="Anunțul tău"
+      intro={<span className="capitalize">{prop.kind}, {prop.sector} · {prop.address}</span>}
+      steps={<OwnerSteps current={4} done={[1, 2, 3]} />}
+      aside={
+        <div className="space-y-3 rounded-2xl bg-gold-50 px-5 py-4 text-sm leading-relaxed text-gold-800">
+          <p><b>Sfat:</b> anunțurile cu preț realist și poze luminoase primesc mai multe mesaje în prima săptămână.</p>
+          <p>Interzis: comision, „taxă de vizionare”, „comision zero la cumpărător”.</p>
+        </div>
+      }
+    >
+      <ActionForm action={createListing} encType="multipart/form-data" className="space-y-5">
+        <input type="hidden" name="propertyId" value={prop.id} />
+        <h2 className="text-[22px] font-bold">Detalii și preț</h2>
+        <Field label="Titlu">
+          <input name="title" required maxLength={100} className={inputCls} placeholder="Apartament 2 camere, renovat, lângă metrou Titan" />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Preț (EUR)"><input name="priceEur" type="number" inputMode="numeric" min={5000} required className={inputCls} placeholder="ex. 120000" /></Field>
+          <Field label="Camere"><input name="rooms" type="number" min={1} max={10} required className={inputCls} /></Field>
+          <Field label="Suprafață utilă (m²)"><input name="areaM2" type="number" step="0.01" min={10} required className={inputCls} placeholder="ex. 54" /></Field>
+          <Field label="Etaj"><input name="floor" className={inputCls} placeholder="3/8" /></Field>
+          <Field label="An construcție"><input name="yearBuilt" type="number" min={1850} max={2030} className={inputCls} /></Field>
+        </div>
+
+        <h2 className="border-t border-ink-200 pt-6 text-[22px] font-bold">Descriere și fotografii</h2>
+        <DescriptionAssistant propertyId={prop.id} enabled={aiConfigured()} />
+        <Field label="Descriere" hint="Minim 80 de caractere. Scrie-o tu sau folosește asistentul AI.">
+          <textarea name="description" required rows={8} className={inputCls} placeholder="Descrie locuința: compartimentare, stare, vecinătăți…" />
+        </Field>
+        <label className="flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-ink-300 bg-white p-7 text-center hover:border-navy-700">
+          <svg aria-hidden width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#14254A" strokeWidth={2}>
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <circle cx="12" cy="12" r="3.5" />
+            <path d="M8 5l1.5-2h5L16 5" />
+          </svg>
+          <b>Adaugă fotografii</b>
+          <span className="text-sm text-ink-600">Între 3 și 12 poze, JPG, PNG sau WebP, maxim 6 MB fiecare</span>
+          <input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple required className="mt-2 block text-sm" />
+        </label>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink-200 pt-5">
+          <p className="text-sm text-ink-600">Anunțul se salvează ca ciornă; îl publici din contul tău.</p>
           <Submit>Salvează anunțul</Submit>
-        </ActionForm>
-      </Card>
-    </div>
+        </div>
+      </ActionForm>
+    </PublishShell>
   );
 }
