@@ -6,10 +6,10 @@ import "leaflet/dist/leaflet.css";
 export type MapPin = { id: string; lat: number; lng: number; label: string; title: string };
 
 /**
- * Harta cu prețurile anunțurilor (OpenStreetMap). Pozițiile sunt aproximative, la nivel de sector:
+ * Harta cu prețurile anunțurilor (OpenStreetMap). Pozițiile sunt aproximative (oraș sau sector):
  * adresa exactă a proprietarului nu apare nicăieri.
  */
-export default function ListingsMap({ pins, center }: { pins: MapPin[]; center: [number, number] }) {
+export default function ListingsMap({ pins, center, zoom = 7 }: { pins: MapPin[]; center: [number, number]; zoom?: number }) {
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -18,7 +18,7 @@ export default function ListingsMap({ pins, center }: { pins: MapPin[]; center: 
     (async () => {
       const L = await import("leaflet");
       if (cancelled || !box.current) return;
-      map = L.map(box.current, { scrollWheelZoom: false }).setView(center, 12);
+      map = L.map(box.current, { scrollWheelZoom: false }).setView(center, zoom);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 18,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -39,7 +39,7 @@ export default function ListingsMap({ pins, center }: { pins: MapPin[]; center: 
       cancelled = true;
       map?.remove();
     };
-  }, [pins, center]);
+  }, [pins, center, zoom]);
 
   return <div ref={box} className="h-full w-full" />;
 }

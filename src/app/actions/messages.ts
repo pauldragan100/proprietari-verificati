@@ -9,13 +9,19 @@ import { audit, getCurrentUser, requireUser } from "@/lib/auth";
 import { moderateMessage } from "@/lib/ai";
 import { MAX_NEW_CONVERSATIONS_PER_DAY, messageSignals } from "@/lib/text";
 import type { FormState } from "@/components/form";
+import { getL } from "@/lib/locale";
+import type { Translate } from "@/lib/i18n";
 
-const body = z.string().trim().min(2, "Scrie un mesaj.").max(2000, "Mesajul are maxim 2.000 de caractere.");
+const bodySchema = (L: Translate) =>
+  z.string().trim().min(2, L("Scrie un mesaj.", "Write a message.")).max(2000, L("Mesajul are maxim 2.000 de caractere.", "Messages can have at most 2,000 characters."));
 
-function blocked(text: string): string | null {
+function blocked(text: string, L: Translate): string | null {
   const s = messageSignals(text);
   return s.length
-    ? `Mesajul pare o ofertă de intermediere (${s.join(", ")}). Pe platformă nu se acceptă agenți sau comisioane.`
+    ? L(
+        `Mesajul pare o ofertă de intermediere (${s.join(", ")}). Pe platformă nu se acceptă agenți sau comisioane.`,
+        `This message looks like an agency offer (${s.join(", ")}). Agents and commissions are not allowed here.`,
+      )
     : null;
 }
 
@@ -32,17 +38,18 @@ function moderateLater(messageId: string, text: string) {
 }
 
 export async function startConversation(_: FormState, data: FormData): Promise<FormState> {
+  const L = await getL();
   const user = await getCurrentUser();
-  if (!user) return { error: "Intră în cont ca să-i scrii proprietarului." };
+  if (!user) return { error: L("Intră în cont ca să-i scrii proprietarului.", "Log in to message the owner.") };
   const listingId = String(data.get("listingId"));
-  const parsed = body.safeParse(data.get("body"));
+  const parsed = bodySchema(L).safeParse(data.get("body"));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const why = blocked(parsed.data);
+  const why = blocked(parsed.data, L);
   if (why) return { error: why };
 
   const [l] = await sql<{ ownerId: string; status: string }[]>`select owner_id, status from listings where id = ${listingId}`;
-  if (!l || l.status !== "published") return { error: "Anunțul nu mai este activ." };
-  if (l.ownerId === user.id) return { error: "Acesta e anunțul tău." };
+  if (!l || l.status !== "published") return { error: L("Anunțul nu mai este activ.", "This listing is no longer active.") };
+  if (l.ownerId === user.id) return { error: L("Acesta e anunțul tău.", "This is your own listing.") };
 
   const [existing] = await sql<{ id: string }[]>`
     select id from conversations where listing_id = ${listingId} and buyer_id = ${user.id}`;
@@ -51,7 +58,7 @@ export async function startConversation(_: FormState, data: FormData): Promise<F
     const [{ n }] = await sql<{ n: number }[]>`
       select count(*)::int as n from conversations where buyer_id = ${user.id} and created_at > now() - interval '1 day'`;
     if (n >= MAX_NEW_CONVERSATIONS_PER_DAY)
-      return { error: "Ai contactat deja mulți proprietari azi. Poți scrie din nou mâine." };
+      return { error: L("Ai contactat deja mulți proprietari azi. Poți scrie din nou mâine.", "You have already contacted many owners today. You can write again tomorrow.") };
   }
 
   const conversationId = existing?.id ?? (await sql<{ id: string }[]>`
@@ -67,14 +74,15 @@ export async function startConversation(_: FormState, data: FormData): Promise<F
 
 export async function sendMessage(_: FormState, data: FormData): Promise<FormState> {
   const user = await requireUser();
+  const L = await getL();
   const conversationId = String(data.get("conversationId"));
-  const parsed = body.safeParse(data.get("body"));
+  const parsed = bodySchema(L).safeParse(data.get("body"));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const [c] = await sql<{ buyerId: string; ownerId: string }[]>`
     select buyer_id, owner_id from conversations where id = ${conversationId}`;
-  if (!c || (c.buyerId !== user.id && c.ownerId !== user.id)) return { error: "Conversația nu există." };
+  if (!c || (c.buyerId !== user.id && c.ownerId !== user.id)) return { error: L("Conversația nu există.", "This conversation does not exist.") };
   if (c.buyerId === user.id) {
-    const why = blocked(parsed.data);
+    const why = blocked(parsed.data, L);
     if (why) return { error: why };
   }
   const [msg] = await sql<{ id: string }[]>`

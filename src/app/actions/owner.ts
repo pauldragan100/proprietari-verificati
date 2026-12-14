@@ -7,7 +7,10 @@ import { sql } from "@/lib/db";
 import { audit, requireUser } from "@/lib/auth";
 import { after } from "next/server";
 import { runOwnershipCheck } from "@/lib/checks";
-import { agencySignals, MAX_ACTIVE_LISTINGS, PRICE_LIMITS, SECTORS } from "@/lib/text";
+import { agencySignals, MAX_ACTIVE_LISTINGS, PRICE_LIMITS } from "@/lib/text";
+import { BUCURESTI, isCounty, isSector } from "@/lib/ro-geo";
+import { getL } from "@/lib/locale";
+import type { Translate } from "@/lib/i18n";
 import { notifyAlerts } from "@/lib/alerts";
 import { canPublishFor, latestIdentity } from "@/lib/owner";
 import { fileToBuffer, imageMime, isPdf, MAX_PDF_BYTES, MAX_PHOTO_BYTES, MAX_PHOTOS, sha256 } from "@/lib/files";
@@ -17,11 +20,12 @@ import type { FormState } from "@/components/form";
 
 export async function submitIdentity(_: FormState, data: FormData): Promise<FormState> {
   const user = await requireUser(["owner", "admin"]);
+  const L = await getL();
   const name = String(data.get("idName") ?? "").trim();
-  if (name.length < 3) return { error: "Scrie numele exact ca în buletin." };
-  if (data.get("consent") !== "on") return { error: "Avem nevoie de acordul tău pentru verificarea identității." };
+  if (name.length < 3) return { error: L("Scrie numele exact ca în buletin.", "Write your name exactly as on your ID.") };
+  if (data.get("consent") !== "on") return { error: L("Avem nevoie de acordul tău pentru verificarea identității.", "We need your consent to verify your identity.") };
   const current = await latestIdentity(user.id);
-  if (current?.status === "approved") return { ok: "Identitatea ta e deja verificată." };
+  if (current?.status === "approved") return { ok: L("Identitatea ta e deja verificată.", "Your identity is already verified.") };
   if (current?.status === "pending") {
     await sql`update identity_checks set verified_name = ${name} where id = ${current.id}`;
   } else {
@@ -35,40 +39,52 @@ export async function submitIdentity(_: FormState, data: FormData): Promise<Form
 
 /* ---------- Proprietate + extras CF ---------- */
 
-const propertySchema = z.object({
-  kind: z.enum(["apartament", "casa"]),
-  address: z.string().trim().min(8, "Scrie adresa completă (stradă, număr, bloc, apartament)."),
-  sector: z.enum(SECTORS, { error: "Alege sectorul sau Ilfov." }),
-  cfNumber: z.string().trim().regex(/^\d{3,9}(-C\d+(-U\d+)?)?$/i, "Numărul cărții funciare are forma 123456 sau 123456-C1-U5."),
-  cfUat: z.string().trim().optional(),
-  isCoOwner: z.enum(["da", "nu"]),
-  coOwnerNames: z.string().trim().optional(),
-});
+const propertySchema = (L: Translate) =>
+  z.object({
+    kind: z.enum(["apartament", "casa"]),
+    address: z.string().trim().min(8, L("Scrie adresa completă (stradă, număr, bloc, apartament).", "Write the full address (street, number, block, flat).")),
+    county: z.string().refine(isCounty, L("Alege județul.", "Choose the county.")),
+    sector: z.string().optional(),
+    locality: z.string().trim().max(80).optional(),
+    cfNumber: z
+      .string()
+      .trim()
+      .regex(/^\d{3,9}(-C\d+(-U\d+)?)?$/i, L("Numărul cărții funciare are forma 123456 sau 123456-C1-U5.", "The land register number looks like 123456 or 123456-C1-U5.")),
+    cfUat: z.string().trim().optional(),
+    isCoOwner: z.enum(["da", "nu"]),
+    coOwnerNames: z.string().trim().optional(),
+  });
 
 export async function submitProperty(_: FormState, data: FormData): Promise<FormState> {
   const user = await requireUser(["owner", "admin"]);
-  const parsed = propertySchema.safeParse(Object.fromEntries([...data.entries()].filter(([, v]) => typeof v === "string")));
+  const L = await getL();
+  const parsed = propertySchema(L).safeParse(Object.fromEntries([...data.entries()].filter(([, v]) => typeof v === "string")));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const p = parsed.data;
+  const inBucharest = p.county === BUCURESTI;
+  if (inBucharest && !isSector(p.sector)) return { error: L("Alege sectorul.", "Choose the sector.") };
+  if (!inBucharest && (!p.locality || p.locality.length < 2)) return { error: L("Scrie localitatea.", "Write the town or village.") };
+  const sector = inBucharest ? p.sector! : null;
+  const locality = inBucharest ? BUCURESTI : p.locality!;
   const coOwner = p.isCoOwner === "da";
-  if (coOwner && !p.coOwnerNames) return { error: "Scrie numele celorlalți coproprietari." };
-  if (coOwner && data.get("coOwnersConsent") !== "on") return { error: "Confirmă că ceilalți coproprietari sunt de acord cu vânzarea." };
+  if (coOwner && !p.coOwnerNames) return { error: L("Scrie numele celorlalți coproprietari.", "Write the names of the other co-owners.") };
+  if (coOwner && data.get("coOwnersConsent") !== "on") return { error: L("Confirmă că ceilalți coproprietari sunt de acord cu vânzarea sau închirierea.", "Confirm that the other co-owners agree to the sale or rental.") };
   if (data.get("noAgencyContract") !== "on")
-    return { error: "Poți publica doar dacă nu ai semnat contract de intermediere pentru această locuință." };
+    return { error: L("Poți publica doar dacă nu ai semnat contract de intermediere pentru această locuință.", "You can only publish if you have not signed an agency contract for this home.") };
 
   const pdf = await fileToBuffer(data.get("extract"));
-  if (!pdf) return { error: "Încarcă extrasul de carte funciară (PDF din MyEterra)." };
-  if (pdf.length > MAX_PDF_BYTES) return { error: "Fișierul e prea mare (maxim 10 MB)." };
-  if (!isPdf(pdf)) return { error: "Extrasul trebuie să fie fișierul PDF descărcat din MyEterra." };
+  if (!pdf) return { error: L("Încarcă extrasul de carte funciară (PDF din MyEterra).", "Upload the land register extract (PDF from MyEterra).") };
+  if (pdf.length > MAX_PDF_BYTES) return { error: L("Fișierul e prea mare (maxim 10 MB).", "The file is too large (10 MB max).") };
+  if (!isPdf(pdf)) return { error: L("Extrasul trebuie să fie fișierul PDF descărcat din MyEterra.", "The extract must be the PDF downloaded from MyEterra.") };
   const file = data.get("extract") as File;
 
   const [{ count }] = await sql<{ count: number }[]>`select count(*)::int as count from properties where owner_id = ${user.id}`;
-  if (count >= 5) return { error: "Ai atins limita de proprietăți pentru un cont. Scrie-ne dacă ai nevoie de mai multe." };
+  if (count >= 5) return { error: L("Ai atins limita de proprietăți pentru un cont. Scrie-ne dacă ai nevoie de mai multe.", "You have reached the limit of homes per account. Write to us if you need more.") };
 
   const checkId = await sql.begin(async (tx) => {
     const [prop] = await tx<{ id: string }[]>`
-      insert into properties (owner_id, kind, address, sector, cf_number, cf_uat)
-      values (${user.id}, ${p.kind}, ${p.address}, ${p.sector}, ${p.cfNumber}, ${p.cfUat || null})
+      insert into properties (owner_id, kind, address, county, locality, sector, cf_number, cf_uat)
+      values (${user.id}, ${p.kind}, ${p.address}, ${p.county}, ${locality}, ${sector}, ${p.cfNumber}, ${p.cfUat || null})
       returning id`;
     const [check] = await tx<{ id: string }[]>`
       insert into ownership_checks (property_id, user_id, is_co_owner, co_owner_names, co_owners_consent, no_agency_contract)
@@ -89,45 +105,58 @@ export async function submitProperty(_: FormState, data: FormData): Promise<Form
 
 /* ---------- Anunțuri ---------- */
 
-const listingSchema = z.object({
-  propertyId: z.uuid(),
-  title: z.string().trim().min(10, "Titlul are minim 10 caractere.").max(100, "Titlul are maxim 100 de caractere."),
-  description: z.string().trim().min(80, "Descrierea are minim 80 de caractere.").max(5000),
-  mode: z.enum(["vanzare", "inchiriere"]).default("vanzare"),
-  priceEur: z.coerce.number().int("Prețul e un număr întreg.").positive("Scrie prețul."),
-  rooms: z.coerce.number().int().min(1).max(10),
-  areaM2: z.coerce.number().min(10, "Suprafața pare prea mică.").max(2000),
-  floor: z.string().trim().max(30).optional(),
-  yearBuilt: z.union([z.literal(""), z.coerce.number().int().min(1850).max(2030)]).optional(),
-});
+const listingSchema = (L: Translate) =>
+  z.object({
+    propertyId: z.uuid(),
+    title: z
+      .string()
+      .trim()
+      .min(10, L("Titlul are minim 10 caractere.", "The title needs at least 10 characters."))
+      .max(100, L("Titlul are maxim 100 de caractere.", "The title can have at most 100 characters.")),
+    description: z.string().trim().min(80, L("Descrierea are minim 80 de caractere.", "The description needs at least 80 characters.")).max(5000),
+    mode: z.enum(["vanzare", "inchiriere"]).default("vanzare"),
+    priceEur: z.coerce.number().int(L("Prețul e un număr întreg.", "The price must be a whole number.")).positive(L("Scrie prețul.", "Enter the price.")),
+    rooms: z.coerce.number().int().min(1, L("Scrie numărul de camere.", "Enter the number of rooms.")).max(10),
+    areaM2: z.coerce.number().min(10, L("Suprafața pare prea mică.", "The floor area looks too small.")).max(2000),
+    floor: z.string().trim().max(30).optional(),
+    yearBuilt: z.union([z.literal(""), z.coerce.number().int().min(1850).max(2030)]).optional(),
+  });
 
 export async function createListing(_: FormState, data: FormData): Promise<FormState> {
   const user = await requireUser(["owner", "admin"]);
-  const parsed = listingSchema.safeParse(Object.fromEntries([...data.entries()].filter(([, v]) => typeof v === "string")));
+  const L = await getL();
+  const parsed = listingSchema(L).safeParse(Object.fromEntries([...data.entries()].filter(([, v]) => typeof v === "string")));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const l = parsed.data;
   const lim = PRICE_LIMITS[l.mode];
-  if (l.priceEur < lim.min) return { error: l.mode === "inchiriere" ? "Chiria pare prea mică." : "Prețul pare prea mic." };
-  if (l.priceEur > lim.max) return { error: l.mode === "inchiriere" ? "Chiria pare prea mare (în euro pe lună)." : "Prețul pare prea mare." };
+  if (l.priceEur < lim.min) return { error: l.mode === "inchiriere" ? L("Chiria pare prea mică.", "The rent looks too low.") : L("Prețul pare prea mic.", "The price looks too low.") };
+  if (l.priceEur > lim.max) return {
+      error: l.mode === "inchiriere" ? L("Chiria pare prea mare (în euro pe lună).", "The rent looks too high (euro per month).") : L("Prețul pare prea mare.", "The price looks too high."),
+    };
 
   const allowed = await canPublishFor(user.id, l.propertyId);
-  if (!allowed.ok) return { error: allowed.why };
+  if (!allowed.ok) return { error: allowed.why === "identity" ? L("Identitatea ta nu e încă verificată.", "Your identity is not verified yet.") : L("Proprietatea nu e încă verificată.", "The property is not verified yet.") };
 
   const signals = agencySignals(`${l.title}\n${l.description}`);
   if (signals.length)
-    return { error: `Anunțul conține formulări de agenție (${signals.join(", ")}). Pe platformă nu se percep comisioane și nu publică agenții.` };
+    return {
+      error: L(
+        `Anunțul conține formulări de agenție (${signals.join(", ")}). Pe platformă nu se percep comisioane și nu publică agenții.`,
+        `The listing contains agency wording (${signals.join(", ")}). No commission is charged here and agents may not publish.`,
+      ),
+    };
 
   const photos: { buf: Buffer; mime: string }[] = [];
   for (const f of data.getAll("photos")) {
     const buf = await fileToBuffer(f);
     if (!buf) continue;
-    if (buf.length > MAX_PHOTO_BYTES) return { error: "O fotografie depășește 6 MB." };
+    if (buf.length > MAX_PHOTO_BYTES) return { error: L("O fotografie depășește 6 MB.", "A photo is larger than 6 MB.") };
     const mime = imageMime(buf);
-    if (!mime) return { error: "Fotografiile trebuie să fie JPG, PNG sau WebP." };
+    if (!mime) return { error: L("Fotografiile trebuie să fie JPG, PNG sau WebP.", "Photos must be JPG, PNG or WebP.") };
     photos.push({ buf, mime });
   }
-  if (photos.length < 3) return { error: "Adaugă cel puțin 3 fotografii." };
-  if (photos.length > MAX_PHOTOS) return { error: `Maxim ${MAX_PHOTOS} fotografii.` };
+  if (photos.length < 3) return { error: L("Adaugă cel puțin 3 fotografii.", "Add at least 3 photos.") };
+  if (photos.length > MAX_PHOTOS) return { error: L(`Maxim ${MAX_PHOTOS} fotografii.`, `At most ${MAX_PHOTOS} photos.`) };
 
   // Semnal anti-agenți: aceleași poze apar în anunțurile altui cont.
   const hashes = photos.map((p) => sha256(p.buf));

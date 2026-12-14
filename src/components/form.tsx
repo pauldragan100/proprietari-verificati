@@ -3,6 +3,7 @@
 import { startTransition, useActionState, useEffect, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import { btnCls } from "./ui";
+import { useL } from "./locale-provider";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 type Action = (state: FormState, data: FormData) => Promise<FormState>;
@@ -59,6 +60,7 @@ export function ActionForm({
 
 export function Submit({ children, variant = "primary" }: { children: React.ReactNode; variant?: "primary" | "accent" | "danger" | "ghost" }) {
   const { pending } = useFormStatus();
+  const L = useL();
 
   return (
     <button
@@ -66,7 +68,7 @@ export function Submit({ children, variant = "primary" }: { children: React.Reac
       disabled={pending}
       className={btnCls(variant)}
     >
-      {pending ? "Se trimite…" : children}
+      {pending ? L("Se trimite…", "Sending…") : children}
     </button>
   );
 }
