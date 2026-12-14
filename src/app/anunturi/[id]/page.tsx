@@ -7,7 +7,11 @@ import { getLocale } from "@/lib/locale";
 import { placeText } from "@/lib/ro-geo";
 import { makeL } from "@/lib/i18n";
 import { FavoriteButton } from "@/components/favorite-button";
-import { VisitSlots } from "@/components/visit-slots";
+import { ViewingBooker } from "@/components/viewing-booker";
+import { freeSlots, groupByDay, MAX_ROUTE_STOPS, openHousesFor, viewingConfig } from "@/lib/viewings";
+import { readRouteBasket } from "@/lib/route";
+import { toggleRouteStop } from "@/app/actions/viewings";
+import { fmtDayShort, fmtTime } from "@/lib/time";
 import { ActionForm, Submit } from "@/components/form";
 import { btnCls, inputCls } from "@/components/ui";
 import { StatusBadge, VerifiedBadge } from "@/components/badges";
@@ -37,8 +41,9 @@ type Detail = {
   publishedAt: Date | null;
 };
 
-export default async function Page({ params }: PageProps<"/anunturi/[id]">) {
+export default async function Page({ params, searchParams }: PageProps<"/anunturi/[id]">) {
   const { id } = await params;
+  const { muta } = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const user = await getCurrentUser();
   const locale = await getLocale();
@@ -61,6 +66,37 @@ export default async function Page({ params }: PageProps<"/anunturi/[id]">) {
     searchListings({ mode: l.mode, county: l.county, excludeId: l.id, userId: user?.id }, 3),
     user ? sql<{ x: number }[]>`select 1 as x from favorites where user_id = ${user.id} and listing_id = ${id}` : Promise.resolve([]),
   ]);
+  // Programări: orele libere ale proprietarului, open house-urile și traseul vizitatorului.
+  const [slots, openHouses, vcfg, basket, [moving]] = await Promise.all([
+    !isOwner ? freeSlots(id, user?.id ?? null) : Promise.resolve([]),
+    openHousesFor(id, user?.id ?? null),
+    viewingConfig(id),
+    readRouteBasket(),
+    user && typeof muta === "string" && /^[0-9a-f-]{36}$/.test(muta)
+      ? sql<{ id: string }[]>`select id from viewings where id = ${muta} and visitor_id = ${user.id} and listing_id = ${id} and kind = 'slot' and status in ('pending','confirmed')`
+      : Promise.resolve([]),
+  ]);
+  const myViewings = user && !isOwner
+    ? await sql<{ id: string; startsAt: Date; status: string; kind: string }[]>`
+        select id, starts_at, status, kind from viewings where listing_id = ${id} and visitor_id = ${user.id}
+          and status in ('pending','confirmed') and ends_at > now() order by starts_at`
+    : [];
+  const bookerDays = groupByDay(slots).map((d) => ({
+    day: d.day,
+    label: fmtDayShort(d.day, locale),
+    slots: d.slots.map((s) => ({ start: s.start, label: fmtTime(s.start, locale) })),
+  }));
+  const ohFmt = (s: Date, e: Date) => `${fmtDayShort(s, locale)}, ${fmtTime(s, locale)}–${fmtTime(e, locale)}`;
+  const bookerOpenHouses = openHouses.map((o) => ({
+    id: o.id,
+    label: ohFmt(o.startsAt, o.endsAt),
+    placesLeft: o.capacity == null ? null : Math.max(0, o.capacity - o.taken),
+    mine: o.mine,
+    note: o.note,
+  }));
+  const inRoute = basket.includes(id);
+  const bookable = vcfg.settings.enabled && (bookerDays.length > 0 || openHouses.length > 0);
+  
   const photoUrls = photos.length ? photos.map((p) => `/api/foto/${p.id}`) : [PLACEHOLDER_PHOTO];
   const area = Number(l.areaM2);
   const where = placeText(l, locale);
@@ -131,7 +167,90 @@ export default async function Page({ params }: PageProps<"/anunturi/[id]">) {
           )}
         </div>
 
-        <aside className="flex flex-[1_1_330px] flex-col gap-4">
+        <aside className="flex min-w-0 flex-[1_1_330px] flex-col gap-4">
+          {l.status === "published" && (
+            <section id="vizionare" className="flex flex-col gap-3.5 rounded-[20px] border border-ink-200 p-[22px] shadow-[0_14px_36px_rgba(14,26,51,.08)]">
+              <h2 className="text-[19px] font-bold">{L("Vizionare", "Viewing")}</h2>
+              {isOwner ? (
+                <>
+                  <p className="text-sm text-ink-600">
+                    {vcfg.hours.length
+                      ? L("Cumpărătorii își aleg singuri o oră din programul tău.", "Buyers pick a time from your schedule themselves.")
+                      : L("Setează orele în care poți primi vizitatori, ca să se programeze singuri.", "Set the hours when you can receive visitors so they can book themselves.")}
+                  </p>
+                  <Link href={`/proprietar/anunt/${l.id}/vizionari`} className={btnCls("primary")}>
+                    {L("Program de vizionări și open house", "Viewing hours and open house")}
+                  </Link>
+                </>
+              ) : !user ? (
+                <>
+                  <p className="text-sm text-ink-600">
+                    {bookable
+                      ? L(`${bookerDays.length} zile cu ore libere${openHouses.length ? " și open house" : ""}. Programarea e gratuită.`, `${bookerDays.length} days with free times${openHouses.length ? " and an open house" : ""}. Booking is free.`)
+                      : L("Proprietarul încă nu și-a setat orele de vizionare.", "The owner has not set viewing hours yet.")}
+                  </p>
+                  <Link href={`/cont/inregistrare?rol=buyer`} className={btnCls("primary", "text-center")}>
+                    {L("Fă-ți cont ca să programezi o vizionare", "Create an account to book a viewing")}
+                  </Link>
+                </>
+              ) : (
+                <>
+                  {myViewings.length > 0 && !moving && (
+                    <div className="rounded-xl bg-gold-50 p-3 text-sm text-gold-900">
+                      {myViewings.map((v) => (
+                        <div key={v.id}>
+                          ✓ {v.status === "pending" ? L("Ai cerut vizionarea", "You requested a viewing") : L("Vizionare programată", "Viewing booked")}:{" "}
+                          <b>{fmtDayShort(v.startsAt, locale)}, {fmtTime(v.startsAt, locale)}</b>
+                        </div>
+                      ))}
+                      <div className="mt-1 flex flex-wrap gap-3">
+                        {myViewings.filter((v) => v.kind === "slot").slice(0, 1).map((v) => (
+                          <Link key={v.id} href={`/anunturi/${l.id}?muta=${v.id}#vizionare`} className="font-bold underline">{L("Mută la altă oră", "Move to another time")}</Link>
+                        ))}
+                        <Link href="/vizionari" className="font-bold underline">{L("Vezi vizionările mele", "See my viewings")}</Link>
+                      </div>
+                    </div>
+                  )}
+                  {myViewings.length > 0 && !moving ? null : bookable ? (
+                    <ViewingBooker
+                      listingId={l.id}
+                      days={bookerDays}
+                      openHouses={moving ? [] : bookerOpenHouses}
+                      replaceId={moving?.id}
+                      autoConfirm={vcfg.settings.autoConfirm}
+                    />
+                  ) : (
+                    <p className="text-sm text-ink-600">
+                      {L("Proprietarul încă nu și-a setat orele de vizionare. Scrie-i mai jos și propune o oră.", "The owner has not set viewing hours yet. Message them below and suggest a time.")}
+                    </p>
+                  )}
+                  {!moving && (
+                    <form action={toggleRouteStop} className="flex flex-col gap-1.5 border-t border-ink-200 pt-3">
+                      <input type="hidden" name="listingId" value={l.id} />
+                      {!inRoute && <input type="hidden" name="go" value={basket.length >= 1 ? "1" : "0"} />}
+                      <button
+                        className={btnCls("ghost", "w-full")}
+                        disabled={!inRoute && basket.length >= MAX_ROUTE_STOPS}
+                      >
+                        {inRoute ? L("✓ În traseul tău (scoate)", "✓ In your route (remove)") : L("Adaugă la traseul de vizionări", "Add to my viewing route")}
+                      </button>
+                      <p className="text-xs text-ink-600">
+                        {L(
+                          `Vrei să vezi mai multe locuințe în aceeași zi? Adaugă-le la traseu și îți propunem ordinea cu cel mai puțin drum (max. ${MAX_ROUTE_STOPS}).`,
+                          `Want to see several homes on the same day? Add them to your route and we suggest the order with the least travel (max. ${MAX_ROUTE_STOPS}).`,
+                        )}{" "}
+                        {basket.length > 0 && (
+                          <Link href="/vizionari/traseu" className="font-bold underline">
+                            {L(`Traseul tău (${basket.length})`, `Your route (${basket.length})`)}
+                          </Link>
+                        )}
+                      </p>
+                    </form>
+                  )}
+                </>
+              )}
+            </section>
+          )}
           <div className="flex flex-col gap-3.5 rounded-[20px] border border-ink-200 p-[22px] shadow-[0_14px_36px_rgba(14,26,51,.08)]">
             <div className="flex items-center gap-3">
               <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-navy-700 text-lg font-extrabold text-white">{initials}</span>
@@ -149,7 +268,6 @@ export default async function Page({ params }: PageProps<"/anunturi/[id]">) {
             ) : user ? (
               <ActionForm action={startConversation} className="flex flex-col gap-3">
                 <input type="hidden" name="listingId" value={l.id} />
-                <VisitSlots />
                 <label className="flex flex-col gap-1.5 text-[13px] font-bold text-ink-600">
                   {L("Mesajul tău", "Your message")}
                   <textarea name="body" rows={4} required className={inputCls} defaultValue={L(`Bună ziua, ${l.ownerFirstName}! Sunt interesat de locuință. Când ar fi posibilă o vizionare?`, `Hello ${l.ownerFirstName}! I am interested in your home. When could I come for a viewing?`)} />

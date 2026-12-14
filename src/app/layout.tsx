@@ -11,6 +11,7 @@ import { makeL } from "@/lib/i18n";
 import { LocaleProvider } from "@/components/locale-provider";
 import { LangSwitch } from "@/components/lang-switch";
 import { unreadCount } from "@/lib/messages";
+import { unreadNotifications } from "@/lib/notifications";
 import { favoriteCount } from "@/lib/listings";
 import { btnCls } from "@/components/ui";
 
@@ -54,7 +55,7 @@ function Logo({ en }: { en: boolean }) {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const user = await getCurrentUser();
-  const [unread, favs] = user ? await Promise.all([unreadCount(user.id), favoriteCount(user.id)]) : [0, 0];
+  const [unread, favs, notes] = user ? await Promise.all([unreadCount(user.id), favoriteCount(user.id), unreadNotifications(user.id)]) : [0, 0, 0];
   const isOwner = user && user.role !== "buyer";
   const locale = await getLocale();
   const L = makeL(locale);
@@ -78,6 +79,17 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                   {L("Mesaje", "Messages")}
                   {unread > 0 && (
                     <span className="ml-1 rounded-full bg-gold-400 px-1.5 py-0.5 text-xs font-bold text-gold-900">{unread}</span>
+                  )}
+                </Link>
+              )}
+              {user && <Link href="/vizionari" className={navLink}>{L("Vizionări", "Viewings")}</Link>}
+              {user && (
+                <Link href="/notificari" className={`${navLink} relative`} aria-label={L(`Notificări${notes ? ` (${notes} noi)` : ""}`, `Notifications${notes ? ` (${notes} new)` : ""}`)}>
+                  <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} className="inline">
+                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" />
+                  </svg>
+                  {notes > 0 && (
+                    <span className="ml-0.5 rounded-full bg-gold-400 px-1.5 py-0.5 text-xs font-bold text-gold-900">{notes}</span>
                   )}
                 </Link>
               )}

@@ -36,6 +36,23 @@ Textele stau în cod ca perechi `L("română", "English")` (`src/lib/i18n.ts`, `
   Resend. Trebuie setate `RESEND_API_KEY` și `EMAIL_FROM` (ex. `Proprietari Verificați <alerte@domeniul-tau.ro>`);
   fără ele alertele se salvează, dar nu se trimite nimic.
 
+## Programări automate pentru vizionări (14 dec 2026)
+
+- **Proprietarul** își setează programul la fiecare anunț (`/proprietar/anunt/[id]/vizionari`): ore pe zile ale săptămânii
+  (până la 2 intervale pe zi), durata vizionării, pauză, preaviz, zile libere, confirmare automată sau manuală.
+- **Cumpărătorul / chiriașul** alege singur ziua și ora din anunț; nu se pot suprapune două vizionări ale aceluiași
+  proprietar (blocare în tranzacție). Poate muta sau anula; proprietarul poate accepta, refuza sau anula.
+- **Open house**: o zi și o oră, cu limită opțională de vizitatori. Cei care au salvat anunțul la favorite sunt anunțați.
+- **Traseu** (`/vizionari/traseu`): până la 6 locuințe în aceeași zi; alegem ordinea cu cel mai puțin drum
+  (toate ordinile posibile, `src/lib/route-plan.ts`) și orele libere ale fiecăruia, cu timp de deplasare între ele.
+  Se programează toate deodată sau niciuna.
+- **Adresa exactă** se vede doar după confirmare. Coordonatele se iau din adresă cu Nominatim (OpenStreetMap, gratuit),
+  timpii cu mașina cu OSRM (serverul demo, gratuit); dacă nu răspund, estimăm din distanță.
+  Variabile opționale: `GEOCODER_URL`, `OSRM_URL` (`off` = doar estimare).
+- **Notificări** în aplicație (clopoțelul), plus e-mail când e configurat Resend. Reamintiri cu o zi și cu 2 ore înainte,
+  trimise de `/api/cron/vizionari`, apelat din oră în oră de `.github/workflows/remindere.yml`
+  (opțional `CRON_SECRET` în Render + secret cu același nume în GitHub). Fișier `.ics` pentru calendar.
+
 ## Etapele următoare
 
 1. La beta: KYC automat (Veriff) și SMS pentru telefon.
