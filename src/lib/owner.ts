@@ -6,6 +6,8 @@ export type PropertyRow = {
   id: string;
   kind: string;
   address: string;
+  county: string;
+  locality: string | null;
   sector: string | null;
   cfNumber: string;
   checkId: string | null;
@@ -36,7 +38,7 @@ export async function latestIdentity(userId: string): Promise<IdentityCheck | nu
 
 export async function ownerProperties(userId: string): Promise<PropertyRow[]> {
   return sql<PropertyRow[]>`
-    select p.id, p.kind, p.address, p.sector, p.cf_number,
+    select p.id, p.kind, p.address, p.county, p.locality, p.sector, p.cf_number,
            c.id as check_id, c.status as check_status, c.ai_flags as check_flags, c.decision_reason
     from properties p
     left join lateral (
@@ -57,14 +59,14 @@ export async function ownerListings(userId: string): Promise<ListingRow[]> {
 }
 
 /** Proprietatea e verificată pentru acest proprietar (identitate + extras CF aprobate)? */
-export async function canPublishFor(userId: string, propertyId: string): Promise<{ ok: boolean; why?: string }> {
+export async function canPublishFor(userId: string, propertyId: string): Promise<{ ok: boolean; why?: "identity" | "property" }> {
   const id = await latestIdentity(userId);
-  if (id?.status !== "approved") return { ok: false, why: "Identitatea ta nu e încă verificată." };
+  if (id?.status !== "approved") return { ok: false, why: "identity" };
   const [c] = await sql<{ status: string }[]>`
     select oc.status from ownership_checks oc
     join properties p on p.id = oc.property_id
     where p.id = ${propertyId} and p.owner_id = ${userId}
     order by oc.created_at desc limit 1`;
-  if (c?.status !== "approved") return { ok: false, why: "Proprietatea nu e încă verificată." };
+  if (c?.status !== "approved") return { ok: false, why: "property" };
   return { ok: true };
 }

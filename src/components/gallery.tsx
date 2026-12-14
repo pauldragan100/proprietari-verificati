@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useL } from "./locale-provider";
 
 /** Galeria din pagina anunțului: poza mare, săgeți și miniaturi. */
 export function Gallery({ photos, badge }: { photos: string[]; badge?: React.ReactNode }) {
   const [i, setI] = useState(0);
+  const L = useL();
   const n = photos.length;
   const go = (d: number) => setI((v) => (v + d + n) % n);
   const arrow =
@@ -13,15 +15,15 @@ export function Gallery({ photos, badge }: { photos: string[]; badge?: React.Rea
     <div>
       <div className="relative aspect-[16/10] overflow-hidden rounded-[20px] bg-ink-100">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photos[i]} alt={`Fotografia ${i + 1} din ${n}`} className="absolute inset-0 h-full w-full object-cover" />
+        <img src={photos[i]} alt={L(`Fotografia ${i + 1} din ${n}`, `Photo ${i + 1} of ${n}`)} className="absolute inset-0 h-full w-full object-cover" />
         {n > 1 && (
           <>
-            <button type="button" onClick={() => go(-1)} aria-label="Fotografia anterioară" className={`${arrow} left-3.5`}>
+            <button type="button" onClick={() => go(-1)} aria-label={L("Fotografia anterioară", "Previous photo")} className={`${arrow} left-3.5`}>
               <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E1A33" strokeWidth={2.6}>
                 <path d="M15 5l-7 7 7 7" />
               </svg>
             </button>
-            <button type="button" onClick={() => go(1)} aria-label="Fotografia următoare" className={`${arrow} right-3.5`}>
+            <button type="button" onClick={() => go(1)} aria-label={L("Fotografia următoare", "Next photo")} className={`${arrow} right-3.5`}>
               <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E1A33" strokeWidth={2.6}>
                 <path d="M9 5l7 7-7 7" />
               </svg>
@@ -40,7 +42,7 @@ export function Gallery({ photos, badge }: { photos: string[]; badge?: React.Rea
               key={src}
               type="button"
               onClick={() => setI(k)}
-              aria-label={`Arată fotografia ${k + 1}`}
+              aria-label={L(`Arată fotografia ${k + 1}`, `Show photo ${k + 1}`)}
               aria-current={k === i ? "true" : undefined}
               className={`h-[68px] w-24 cursor-pointer overflow-hidden rounded-xl border-[3px] p-0 ${
                 k === i ? "border-navy-700" : "border-transparent"

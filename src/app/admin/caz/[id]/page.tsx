@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { Badge, Card, StatusBadge, inputCls } from "@/components/ui";
+import { Badge, Card, inputCls } from "@/components/ui";
+import { StatusBadge } from "@/components/badges";
+import { placeText } from "@/lib/ro-geo";
 import { decideOwnershipCheck, rerunAi } from "@/app/actions/admin";
 import { aiConfigured } from "@/lib/ai";
 
@@ -21,7 +23,9 @@ type Case = {
   identityName: string | null;
   kind: string;
   address: string;
-  sector: string;
+  county: string;
+  locality: string | null;
+  sector: string | null;
   cfNumber: string;
   cfUat: string | null;
 };
@@ -34,7 +38,7 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
   const [c] = await sql<Case[]>`
     select oc.id, oc.status, oc.ai_flags, oc.ai_result, oc.is_co_owner, oc.co_owner_names, oc.no_agency_contract, oc.created_at,
            u.full_name, u.email, u.phone, ic.status as identity_status, ic.verified_name as identity_name,
-           p.kind, p.address, p.sector, p.cf_number, p.cf_uat
+           p.kind, p.address, p.county, p.locality, p.sector, p.cf_number, p.cf_uat
     from ownership_checks oc
     join users u on u.id = oc.user_id
     join properties p on p.id = oc.property_id
@@ -90,7 +94,7 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
           <p><span className="text-ink-500">E-mail:</span> {c.email}</p>
           <p><span className="text-ink-500">Telefon:</span> {c.phone ?? "–"}</p>
           <p><span className="text-ink-500">Nume din buletin:</span> {c.identityName ?? "netrimis"} {c.identityStatus && <StatusBadge status={c.identityStatus} />}</p>
-          <p><span className="text-ink-500">Locuință:</span> {c.kind}, {c.sector}</p>
+          <p><span className="text-ink-500">Locuință:</span> {c.kind}, {placeText(c, "ro")}</p>
           <p><span className="text-ink-500">Coproprietari:</span> {c.isCoOwner ? c.coOwnerNames : "nu"}</p>
           <p><span className="text-ink-500">Fără contract de intermediere:</span> {c.noAgencyContract ? "declarat" : "nu"}</p>
         </Card>

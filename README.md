@@ -1,7 +1,9 @@
 # Proprietari Verificați
 
 Platformă de anunțuri imobiliare unde publică **doar proprietarii verificați** (identitate + extras de carte funciară).
-MVP: apartamente și case de vânzare în București și Ilfov. Gratuit la lansare.
+Apartamente și case de vânzare și de închiriat în toată România (județ + localitate; sectoare în București). Gratuit la lansare.
+Site în română (implicit) și engleză: selectorul RO / EN din antet salvează limba în cookie-ul `lang` și în `users.locale`.
+Textele stau în cod ca perechi `L("română", "English")` (`src/lib/i18n.ts`, `getL()` pe server, `useL()` în componentele client).
 
 ## Ce face etapa 1
 

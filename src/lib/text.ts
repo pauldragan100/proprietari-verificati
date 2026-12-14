@@ -1,3 +1,4 @@
+import { INTL_LOCALE, makeL, type Locale } from "./i18n";
 // Funcții pure (fără server), ușor de testat.
 
 /** Normalizează un nume: fără diacritice, litere mici, fără cratime/puncte, spații unice. */
@@ -45,11 +46,10 @@ export function agencySignals(text: string): string[] {
   return [...found];
 }
 
-export function formatEur(n: number): string {
-  return new Intl.NumberFormat("ro-RO", { style: "currency", currency: "EUR", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(n);
+export function formatEur(n: number, locale: Locale = "ro"): string {
+  return new Intl.NumberFormat(INTL_LOCALE[locale], { style: "currency", currency: "EUR", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(n);
 }
 
-export const SECTORS = ["Sector 1", "Sector 2", "Sector 3", "Sector 4", "Sector 5", "Sector 6", "Ilfov"] as const;
 export const MAX_ACTIVE_LISTINGS = 3;
 export const EXTRACT_MAX_AGE_DAYS = 30;
 
@@ -71,32 +71,24 @@ export function messageSignals(text: string): string[] {
 
 export const MAX_NEW_CONVERSATIONS_PER_DAY = 10;
 
-/** Variantele de buget din căutare (preț maxim în euro). */
-export const BUDGETS = [
-  { v: "", t: "Orice buget" },
-  { v: "80000", t: "Până la 80.000 €" },
-  { v: "120000", t: "Până la 120.000 €" },
-  { v: "160000", t: "Până la 160.000 €" },
-  { v: "220000", t: "Până la 220.000 €" },
-  { v: "350000", t: "Până la 350.000 €" },
-];
 
 export type ListingMode = "vanzare" | "inchiriere";
 export const isMode = (v: unknown): v is ListingMode => v === "vanzare" || v === "inchiriere";
 
-/** Bugete pentru chirie (euro pe lună). */
-export const RENT_BUDGETS = [
-  { v: "", t: "Orice chirie" },
-  { v: "350", t: "Până la 350 €/lună" },
-  { v: "500", t: "Până la 500 €/lună" },
-  { v: "700", t: "Până la 700 €/lună" },
-  { v: "1000", t: "Până la 1.000 €/lună" },
-  { v: "1500", t: "Până la 1.500 €/lună" },
-];
 
 /** Preț afișat: „118.000 €” la vânzare, „650 €/lună” la închiriere. */
-export function formatPrice(n: number, mode: ListingMode): string {
-  return mode === "inchiriere" ? `${formatEur(n)}/lună` : formatEur(n);
+export function formatPrice(n: number, mode: ListingMode, locale: Locale = "ro"): string {
+  return mode === "inchiriere" ? `${formatEur(n, locale)}${locale === "en" ? "/month" : "/lună"}` : formatEur(n, locale);
+}
+
+/** Variantele de buget din căutare (preț maxim în euro, la chirie pe lună). */
+export function budgetOptions(mode: ListingMode, locale: Locale): { v: string; t: string }[] {
+  const L = makeL(locale);
+  const values = mode === "inchiriere" ? [350, 500, 700, 1000, 1500] : [80000, 120000, 160000, 220000, 350000];
+  return [
+    { v: "", t: mode === "inchiriere" ? L("Orice chirie", "Any rent") : L("Orice buget", "Any budget") },
+    ...values.map((v) => ({ v: String(v), t: `${L("Până la", "Up to")} ${formatPrice(v, mode, locale)}` })),
+  ];
 }
 
 /** Limitele de preț acceptate la publicare. */

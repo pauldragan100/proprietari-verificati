@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { Badge, Card, StatusBadge } from "@/components/ui";
+import { Badge, Card } from "@/components/ui";
+import { StatusBadge } from "@/components/badges";
+import { placeText } from "@/lib/ro-geo";
 import { clearListingFlags, decideIdentity, decideReport } from "@/app/actions/admin";
 import { reviewHeldMessage } from "@/app/actions/messages";
 
@@ -15,8 +17,8 @@ export default async function Page() {
     join conversations c on c.id = m.conversation_id join listings l on l.id = c.listing_id
     where m.status = 'held' order by m.created_at`;
   const [checks, identities, flagged, reports] = await Promise.all([
-    sql<{ id: string; status: string; aiFlags: string[]; hoursWaiting: number; fullName: string; address: string; sector: string }[]>`
-      select oc.id, oc.status, oc.ai_flags, floor(extract(epoch from now() - oc.created_at) / 3600)::int as hours_waiting, u.full_name, p.address, p.sector
+    sql<{ id: string; status: string; aiFlags: string[]; hoursWaiting: number; fullName: string; address: string; county: string; locality: string | null; sector: string | null }[]>`
+      select oc.id, oc.status, oc.ai_flags, floor(extract(epoch from now() - oc.created_at) / 3600)::int as hours_waiting, u.full_name, p.address, p.county, p.locality, p.sector
       from ownership_checks oc join users u on u.id = oc.user_id join properties p on p.id = oc.property_id
       where oc.status in ('submitted', 'manual_review') order by oc.created_at`,
     sql<{ id: string; verifiedName: string; email: string; createdAt: Date; hasPendingCheck: boolean }[]>`
@@ -43,7 +45,7 @@ export default async function Page() {
           <Card key={c.id} className="flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-1">
               <Link href={`/admin/caz/${c.id}`} className="font-medium hover:underline">{c.fullName}</Link>
-              <p className="text-sm text-ink-600">{c.address} · {c.sector}</p>
+              <p className="text-sm text-ink-600">{c.address} · {placeText(c, "ro")}</p>
               <div className="mt-1 flex flex-wrap gap-1">{c.aiFlags.map((f) => <Badge key={f} tone="amber">{f}</Badge>)}</div>
             </div>
             <span className={`text-sm ${c.hoursWaiting > 24 ? "font-semibold text-red-700" : "text-ink-500"}`}>

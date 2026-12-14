@@ -4,7 +4,9 @@ import { ListingCard } from "@/components/listing-card";
 import { btnCls, CheckIcon, ShieldIcon } from "@/components/ui";
 import { HeroSearch } from "@/components/hero-search";
 import { getCurrentUser } from "@/lib/auth";
-import { SECTORS } from "@/lib/text";
+import { cityName, POPULAR } from "@/lib/ro-geo";
+import { getLocale } from "@/lib/locale";
+import { makeL } from "@/lib/i18n";
 
 function StepItem({ n, title, text, dark }: { n: number; title: string; text: string; dark?: boolean }) {
   return (
@@ -27,6 +29,8 @@ function StepItem({ n, title, text, dark }: { n: number; title: string; text: st
 export default async function Home() {
   const user = await getCurrentUser();
   const latest = await searchListings({ userId: user?.id }, 8);
+  const locale = await getLocale();
+  const L = makeL(locale);
   return (
     <div>
       <section className="bleed -mt-8 overflow-hidden bg-ink-50 pb-16 pt-14">
@@ -34,25 +38,27 @@ export default async function Home() {
           <div className="min-w-0 flex-[1_1_520px]">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-gold-100 px-3 py-1.5 text-[13px] font-bold text-gold-700">
               <CheckIcon className="h-3.5 w-3.5" />
-              Doar proprietari verificați · București și Ilfov
+              {L("Doar proprietari verificați · în toată România", "Verified owners only · all over Romania")}
             </span>
             <h1 className="mb-3.5 mt-[18px] text-[40px] font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-[54px]">
-              Casa potrivită, direct de la proprietar.
+              {L("Casa potrivită, direct de la proprietar.", "The right home, straight from the owner.")}
             </h1>
             <p className="mb-7 max-w-[540px] text-[19px] leading-normal text-ink-600">
-              Fiecare vânzător își dovedește proprietatea cu extras de carte funciară. Fără agenți, fără comision, fără
-              surprize.
+              {L(
+                "Fiecare vânzător își dovedește proprietatea cu extras de carte funciară. Fără agenți, fără comision, fără surprize.",
+                "Every seller proves ownership with a land register extract. No agents, no commission, no surprises.",
+              )}
             </p>
             <HeroSearch />
             <div className="mt-[18px] flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-ink-600">Caută în:</span>
-              {SECTORS.map((s) => (
+              <span className="text-sm font-semibold text-ink-600">{L("Caută în:", "Search in:")}</span>
+              {POPULAR.map(({ county, city }) => (
                 <Link
-                  key={s}
-                  href={`/anunturi?zona=${encodeURIComponent(s)}`}
+                  key={city}
+                  href={`/anunturi?judet=${encodeURIComponent(county)}`}
                   className="inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-ink-300 bg-white px-4 text-sm font-semibold text-ink-900 no-underline hover:border-navy-700"
                 >
-                  {s}
+                  {cityName(city, locale)}
                 </Link>
               ))}
             </div>
@@ -73,10 +79,10 @@ export default async function Home() {
               <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-gold-100 text-navy-700">
                 <ShieldIcon className="h-[18px] w-[18px]" />
               </span>
-              Extras CF verificat
+              {L("Extras CF verificat", "Land register checked")}
             </div>
             <div className="absolute -right-2 bottom-[70px] rounded-[14px] bg-navy-900 px-4 py-3 text-sm font-bold text-white shadow-[0_12px_30px_rgba(14,26,51,.25)] sm:-right-[14px]">
-              0 € comision
+              {L("0 € comision", "€0 commission")}
             </div>
           </div>
         </div>
@@ -84,18 +90,18 @@ export default async function Home() {
 
       <section className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4 pt-7">
         {[
-          ["Proprietate dovedită", "Extras CF și act de identitate", <ShieldIcon key="i" />],
+          [L("Proprietate dovedită", "Proven ownership"), L("Extras CF și act de identitate", "Land register extract and ID"), <ShieldIcon key="i" />],
           [
-            "Zero comision",
-            "Gratuit pentru ambele părți",
+            L("Zero comision", "Zero commission"),
+            L("Gratuit pentru ambele părți", "Free for both sides"),
             <svg key="i" aria-hidden width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <circle cx="12" cy="12" r="9" />
               <path d="M6 18L18 6" />
             </svg>,
           ],
           [
-            "Vorbești direct",
-            "Mesaje filtrate, fără intermediari",
+            L("Vorbești direct", "Talk directly"),
+            L("Mesaje filtrate, fără intermediari", "Filtered messages, no middlemen"),
             <svg key="i" aria-hidden width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <path d="M4 5h16v11H8l-4 4z" />
               <path d="M8 10h8" />
@@ -115,14 +121,14 @@ export default async function Home() {
       <section className="pt-14">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-[30px] font-extrabold tracking-[-0.01em]">Anunțuri noi, verificate</h2>
-            <p className="mt-1.5 text-ink-600">Fiecare primește insigna aurie după ce am confirmat proprietarul.</p>
+            <h2 className="text-[30px] font-extrabold tracking-[-0.01em]">{L("Anunțuri noi, verificate", "New verified listings")}</h2>
+            <p className="mt-1.5 text-ink-600">{L("Fiecare primește insigna aurie după ce am confirmat proprietarul.", "Each one gets the gold badge once we have confirmed the owner.")}</p>
           </div>
-          <Link href="/anunturi" className={btnCls("ghost")}>Vezi toate anunțurile</Link>
+          <Link href="/anunturi" className={btnCls("ghost")}>{L("Vezi toate anunțurile", "See all listings")}</Link>
         </div>
         {latest.length === 0 ? (
           <p className="rounded-[20px] border-[1.5px] border-dashed border-ink-300 p-10 text-center text-ink-600">
-            Primele anunțuri verificate apar în curând.
+            {L("Primele anunțuri verificate apar în curând.", "The first verified listings are coming soon.")}
           </p>
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5">
@@ -132,24 +138,24 @@ export default async function Home() {
       </section>
 
       <section id="cum" className="scroll-mt-6 pt-[72px]">
-        <h2 className="mb-6 text-[30px] font-extrabold tracking-[-0.01em]">Cum funcționează</h2>
+        <h2 className="mb-6 text-[30px] font-extrabold tracking-[-0.01em]">{L("Cum funcționează", "How it works")}</h2>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-5">
           <div className="rounded-[20px] bg-ink-50 p-7">
-            <h3 className="mb-[18px] text-xl font-bold">Pentru cumpărători și chiriași</h3>
+            <h3 className="mb-[18px] text-xl font-bold">{L("Pentru cumpărători și chiriași", "For buyers and tenants")}</h3>
             <div className="flex flex-col gap-4">
-              <StepItem n={1} title="Cauți pe hartă sau după filtre" text="Cumpărare sau chirie, sector, buget, camere." />
-              <StepItem n={2} title="Vezi ce am verificat" text="Fiecare anunț arată verificările făcute." />
-              <StepItem n={3} title="Scrii direct proprietarului" text="Și propui o oră pentru vizionare." />
+              <StepItem n={1} title={L("Cauți pe hartă sau după filtre", "Search on the map or with filters")} text={L("Cumpărare sau chirie, județ, buget, camere.", "Buy or rent, county, budget, rooms.")} />
+              <StepItem n={2} title={L("Vezi ce am verificat", "See what we checked")} text={L("Fiecare anunț arată verificările făcute.", "Every listing shows the checks we made.")} />
+              <StepItem n={3} title={L("Scrii direct proprietarului", "Message the owner directly")} text={L("Și propui o oră pentru vizionare.", "And suggest a time for a viewing.")} />
             </div>
           </div>
           <div className="rounded-[20px] bg-navy-900 p-7 text-white">
-            <h3 className="mb-[18px] text-xl font-bold">Pentru proprietari</h3>
+            <h3 className="mb-[18px] text-xl font-bold">{L("Pentru proprietari", "For owners")}</h3>
             <div className="flex flex-col gap-4">
-              <StepItem dark n={1} title="Îți confirmi identitatea" text="Numele exact ca în buletin." />
-              <StepItem dark n={2} title="Încarci extrasul CF" text="Din MyEterra, gratuit. Îl verificăm noi, rapid." />
-              <StepItem dark n={3} title="AI-ul îți scrie descrierea" text="O modifici cum vrei și publici gratuit." />
+              <StepItem dark n={1} title={L("Îți confirmi identitatea", "Confirm your identity")} text={L("Numele exact ca în buletin.", "Your name exactly as on your ID.")} />
+              <StepItem dark n={2} title={L("Încarci extrasul CF", "Upload the land register extract")} text={L("Din MyEterra, gratuit. Îl verificăm noi, rapid.", "Free from MyEterra. We check it quickly.")} />
+              <StepItem dark n={3} title={L("AI-ul îți scrie descrierea", "AI writes your description")} text={L("O modifici cum vrei și publici gratuit.", "Edit it as you like and publish for free.")} />
             </div>
-            <Link href="/cont/inregistrare?rol=owner" className={btnCls("accent", "mt-[22px]")}>Publică anunțul gratuit</Link>
+            <Link href="/cont/inregistrare?rol=owner" className={btnCls("accent", "mt-[22px]")}>{L("Publică anunțul gratuit", "Publish your listing for free")}</Link>
           </div>
         </div>
       </section>

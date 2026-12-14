@@ -6,16 +6,22 @@ import { ActionForm, Submit } from "@/components/form";
 import ListingsMap from "@/components/listings-map";
 import { createAlert } from "@/app/actions/alerts";
 import { getCurrentUser } from "@/lib/auth";
-import { approxPosition, BUCHAREST_CENTER } from "@/lib/geo";
-import { BUDGETS, RENT_BUDGETS, SECTORS, type ListingMode } from "@/lib/text";
+import { approxPosition, ROMANIA_CENTER } from "@/lib/geo";
+import { BUCURESTI, COUNTIES, isCounty, isSector, placeText } from "@/lib/ro-geo";
+import { LocationFilter } from "@/components/location-fields";
+import { budgetOptions, formatPrice, type ListingMode } from "@/lib/text";
+import { getLocale, titleMeta } from "@/lib/locale";
+import { makeL } from "@/lib/i18n";
 
-export const metadata = { title: "Anunțuri" };
+export function generateMetadata() {
+  return titleMeta("Anunțuri", "Listings");
+}
 
 const num = (v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? Number(v) : undefined);
 const str = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 60) : "");
 
 const ROOMS = [
-  { v: "", t: "Oricâte" },
+  { v: "", t: "" },
   { v: "1", t: "1" },
   { v: "2", t: "2" },
   { v: "3", t: "3" },
@@ -32,12 +38,16 @@ function pinLabel(price: number) {
 export default async function Page({ searchParams }: PageProps<"/anunturi">) {
   const sp = await searchParams;
   const user = await getCurrentUser();
+  const locale = await getLocale();
+  const L = makeL(locale);
   const mode: ListingMode = sp.tip === "inchiriere" ? "inchiriere" : "vanzare";
-  const sector = typeof sp.zona === "string" && (SECTORS as readonly string[]).includes(sp.zona) ? sp.zona : undefined;
+  const county = isCounty(sp.judet) ? sp.judet : undefined;
+  const sector = county === BUCURESTI && isSector(sp.zona) ? sp.zona : undefined;
   const sort: ListingSort = sp.sort === "asc" || sp.sort === "desc" ? sp.sort : "noi";
   const q = str(sp.q);
   const filters = {
     mode,
+    county,
     sector,
     rooms: num(sp.camere),
     maxPrice: num(sp.pretMax),
@@ -47,8 +57,8 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
     userId: user?.id,
   };
   const results = await searchListings(filters);
-  const hasFilters = Boolean(sector || filters.rooms || filters.maxPrice || filters.minPrice || q);
-  const budgets = mode === "inchiriere" ? RENT_BUDGETS : BUDGETS;
+  const hasFilters = Boolean(county || sector || filters.rooms || filters.maxPrice || filters.minPrice || q);
+  const budgets = budgetOptions(mode, locale);
 
   // Linkurile păstrează restul filtrelor.
   const hrefWith = (changes: Record<string, string>) => {
@@ -63,9 +73,11 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
   };
   const roomsNow = filters.rooms ? String(Math.min(filters.rooms, 4)) : "";
   const pins = results.map((l) => {
-    const [lat, lng] = approxPosition(l.id, l.sector);
+    const [lat, lng] = approxPosition(l.id, l.county, l.sector);
     return { id: l.id, lat, lng, label: pinLabel(l.priceEur), title: l.title };
   });
+  const countyInfo = COUNTIES.find((c) => c.name === county);
+  const mapCenter: [number, number] = countyInfo ? [countyInfo.lat, countyInfo.lng] : ROMANIA_CENTER;
   const tab = (m: ListingMode, t: string) => (
     <Link
       href={hrefWith({ tip: m === "inchiriere" ? "inchiriere" : "", pretMax: "", pretMin: "" })}
@@ -83,36 +95,30 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
       <section className="bleed -mt-8 border-b border-ink-200 bg-white py-4">
         <form className="flex flex-wrap items-end gap-2.5">
           <div className="flex gap-1 self-end rounded-xl bg-ink-50 p-1">
-            {tab("vanzare", "Cumpăr")}
-            {tab("inchiriere", "Închiriez")}
+            {tab("vanzare", L("Cumpăr", "Buy"))}
+            {tab("inchiriere", L("Închiriez", "Rent"))}
           </div>
           {mode === "inchiriere" && <input type="hidden" name="tip" value="inchiriere" />}
           <label className={`${fld} min-w-[180px] flex-[1_1_180px]`}>
-            Zonă sau cuvânt cheie
-            <input name="q" defaultValue={q} placeholder="ex. Floreasca, metrou, balcon" className={inputCls} />
+            {L("Zonă sau cuvânt cheie", "Area or keyword")}
+            <input name="q" defaultValue={q} placeholder={L("ex. Floreasca, metrou, balcon", "e.g. Floreasca, metro, balcony")} className={inputCls} />
           </label>
-          <label className={`${fld} flex-[0_1_150px]`}>
-            Sector
-            <select name="zona" defaultValue={sector ?? ""} className={inputCls}>
-              <option value="">Toate</option>
-              {SECTORS.map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </label>
+          <LocationFilter county={county} sector={sector} />
           <label className={`${fld} flex-[0_1_190px]`}>
-            {mode === "inchiriere" ? "Chirie" : "Buget"}
+            {mode === "inchiriere" ? L("Chirie", "Rent") : L("Buget", "Budget")}
             <select name="pretMax" defaultValue={filters.maxPrice ? String(filters.maxPrice) : ""} className={inputCls}>
               {budgets.map((b) => <option key={b.v} value={b.v}>{b.t}</option>)}
               {filters.maxPrice && !budgets.some((b) => b.v === String(filters.maxPrice)) && (
-                <option value={filters.maxPrice}>Până la {filters.maxPrice.toLocaleString("ro-RO")} €</option>
+                <option value={filters.maxPrice}>{L("Până la", "Up to")} {formatPrice(filters.maxPrice, mode, locale)}</option>
               )}
             </select>
           </label>
           <label className={`${fld} flex-[0_1_170px]`}>
-            Sortează
+            {L("Sortează", "Sort")}
             <select name="sort" defaultValue={sort} className={inputCls}>
-              <option value="noi">Cele mai noi</option>
-              <option value="asc">Preț crescător</option>
-              <option value="desc">Preț descrescător</option>
+              <option value="noi">{L("Cele mai noi", "Newest")}</option>
+              <option value="asc">{L("Preț crescător", "Price: low to high")}</option>
+              <option value="desc">{L("Preț descrescător", "Price: high to low")}</option>
             </select>
           </label>
           {roomsNow && <input type="hidden" name="camere" value={roomsNow} />}
@@ -122,11 +128,11 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
               <circle cx="11" cy="11" r="7" />
               <path d="M20 20l-4-4" />
             </svg>
-            Caută
+            {L("Caută", "Search")}
           </button>
         </form>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-[13px] font-bold text-ink-600">Camere</span>
+          <span className="mr-1 text-[13px] font-bold text-ink-600">{L("Camere", "Rooms")}</span>
           {ROOMS.map((r) => (
             <Link
               key={r.v}
@@ -136,7 +142,7 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
                 roomsNow === r.v ? "border-ink-900 bg-ink-900 text-white" : "border-ink-300 bg-white text-ink-900 hover:border-navy-700"
               }`}
             >
-              {r.t}
+              {r.t || L("Oricâte", "Any")}
             </Link>
           ))}
         </div>
@@ -145,21 +151,25 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
       <div className="flex flex-wrap items-start gap-6 pt-6">
         <div className="min-w-0 flex-[999_1_560px]">
           <h1 className="text-[26px] font-extrabold">
-            {mode === "inchiriere" ? "Locuințe de închiriat" : "Locuințe de vânzare"}
-            {sector ? ` în ${sector}` : ", direct de la proprietari"}
+            {mode === "inchiriere" ? L("Locuințe de închiriat", "Homes for rent") : L("Locuințe de vânzare", "Homes for sale")}
+            {county
+              ? ` ${L("în", "in")} ${placeText({ county, locality: null, sector: sector ?? null }, locale)}`
+              : L(", direct de la proprietari", ", straight from the owners")}
           </h1>
           <p className="mb-5 mt-1.5 text-ink-600">
-            {results.length} {results.length === 1 ? "anunț verificat" : "anunțuri verificate"} · fără comision
+            {results.length}{" "}
+            {results.length === 1 ? L("anunț verificat", "verified listing") : L("anunțuri verificate", "verified listings")} ·{" "}
+            {L("fără comision", "no commission")}
           </p>
           {results.length === 0 ? (
             <div className="rounded-[20px] border-[1.5px] border-dashed border-ink-300 p-10 text-center">
               <h2 className="mb-2 text-xl font-bold">
-                {hasFilters ? "Niciun anunț pentru filtrele alese" : "Primele anunțuri verificate apar în curând"}
+                {hasFilters ? L("Niciun anunț pentru filtrele alese", "No listings match these filters") : L("Primele anunțuri verificate apar în curând", "The first verified listings are coming soon")}
               </h2>
               <p className="mb-4 text-ink-600">
-                {hasFilters ? "Încearcă altă zonă sau un buget mai mare." : "Verificăm fiecare proprietar înainte să publice."}
+                {hasFilters ? L("Încearcă altă zonă sau un buget mai mare.", "Try another area or a higher budget.") : L("Verificăm fiecare proprietar înainte să publice.", "We verify every owner before they publish.")}
               </p>
-              {hasFilters && <Link href={mode === "inchiriere" ? "/anunturi?tip=inchiriere" : "/anunturi"} className={btnCls("primary")}>Șterge filtrele</Link>}
+              {hasFilters && <Link href={mode === "inchiriere" ? "/anunturi?tip=inchiriere" : "/anunturi"} className={btnCls("primary")}>{L("Șterge filtrele", "Clear filters")}</Link>}
             </div>
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-[18px]">
@@ -170,31 +180,35 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
           <div className="mt-6 rounded-2xl bg-gold-50 px-5 py-4 text-gold-800">
             {user ? (
               <ActionForm action={createAlert} className="flex flex-wrap items-center justify-between gap-3">
-                <span><b>Nu ai găsit încă?</b> Primești pe e-mail anunțurile noi pentru această căutare.</span>
+                <span><b>{L("Nu ai găsit încă?", "Not found it yet?")}</b> {L("Primești pe e-mail anunțurile noi pentru această căutare.", "Get new listings for this search by e-mail.")}</span>
                 <input type="hidden" name="mode" value={mode} />
+                <input type="hidden" name="judet" value={county ?? ""} />
                 <input type="hidden" name="zona" value={sector ?? ""} />
                 <input type="hidden" name="camere" value={roomsNow} />
                 <input type="hidden" name="pretMax" value={filters.maxPrice ?? ""} />
                 <input type="hidden" name="q" value={q} />
-                <Submit variant="accent">Anunță-mă pe e-mail</Submit>
+                <Submit variant="accent">{L("Anunță-mă pe e-mail", "E-mail me new listings")}</Submit>
               </ActionForm>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span><b>Nu ai găsit încă?</b> Fă-ți cont și primești pe e-mail anunțurile noi din zona ta.</span>
+                <span><b>{L("Nu ai găsit încă?", "Not found it yet?")}</b> {L("Fă-ți cont și primești pe e-mail anunțurile noi din zona ta.", "Create an account and get new listings in your area by e-mail.")}</span>
                 <Link href={`/cont/autentificare?next=${encodeURIComponent(hrefWith({}))}`} className={btnCls("accent")}>
-                  Anunță-mă pe e-mail
+                  {L("Anunță-mă pe e-mail", "E-mail me new listings")}
                 </Link>
               </div>
             )}
           </div>
         </div>
 
-        <aside aria-label="Hartă" className="sticky top-4 flex-[1_1_360px]">
+        <aside aria-label={L("Hartă", "Map")} className="sticky top-4 flex-[1_1_360px]">
           <div className="relative h-[620px] overflow-hidden rounded-[20px] bg-ink-100">
-            <ListingsMap pins={pins} center={BUCHAREST_CENTER} />
+            <ListingsMap pins={pins} center={mapCenter} zoom={county ? 11 : 7} />
           </div>
           <p className="mt-2 text-[13px] text-ink-600">
-            Apasă pe un preț ca să deschizi anunțul. Pozițiile sunt aproximative (zona sectorului); adresa exactă o afli de la proprietar.
+            {L(
+              "Apasă pe un preț ca să deschizi anunțul. Pozițiile sunt aproximative (zona orașului sau a sectorului); adresa exactă o afli de la proprietar.",
+              "Tap a price to open the listing. Locations are approximate (town or sector area); the owner gives you the exact address.",
+            )}
           </p>
         </aside>
       </div>

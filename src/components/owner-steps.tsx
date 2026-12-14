@@ -1,12 +1,19 @@
-const STEPS = ["Identitatea ta", "Locuința și extrasul CF", "Verificarea noastră", "Anunțul: preț, descriere, poze"];
+import { getL } from "@/lib/locale";
 
 /**
  * Cei 4 pași până la anunț, ca în simulare.
  * `current` e pasul la care e proprietarul (1–4); `done` marchează pașii încheiați.
  */
-export function OwnerSteps({ current, done = [] }: { current: number; done?: number[] }) {
+export async function OwnerSteps({ current, done = [] }: { current: number; done?: number[] }) {
+  const L = await getL();
+  const STEPS = [
+    L("Identitatea ta", "Your identity"),
+    L("Locuința și extrasul CF", "Home and land register extract"),
+    L("Verificarea noastră", "Our check"),
+    L("Anunțul: preț, descriere, poze", "Listing: price, description, photos"),
+  ];
   return (
-    <ol className="mb-6 flex flex-wrap gap-x-[18px] gap-y-3" aria-label="Pașii până la anunț">
+    <ol className="mb-6 flex flex-wrap gap-x-[18px] gap-y-3" aria-label={L("Pașii până la anunț", "Steps to your listing")}>
       {STEPS.map((t, i) => {
         const n = i + 1;
         const isDone = done.includes(n);

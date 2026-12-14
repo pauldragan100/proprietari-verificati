@@ -29,19 +29,6 @@ export function Badge({ tone, children }: { tone: "green" | "amber" | "red" | "s
   return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${cls}`}>{children}</span>;
 }
 
-export function VerifiedBadge({ label = "Proprietar verificat", solid = false }: { label?: string; solid?: boolean }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-bold ${
-        solid ? "bg-white text-gold-700 shadow-[0_2px_8px_rgba(14,26,51,.12)]" : "bg-gold-100 text-gold-700"
-      }`}
-    >
-      <CheckIcon className="h-3.5 w-3.5" />
-      {label}
-    </span>
-  );
-}
-
 export function CheckIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2} className={className}>
@@ -74,20 +61,3 @@ export function Card({ children, className }: { children: React.ReactNode; class
   return <div className={`rounded-2xl border border-ink-200 bg-white p-6 shadow-[0_6px_18px_rgba(14,26,51,.04)] ${className ?? ""}`}>{children}</div>;
 }
 
-export const STATUS_LABEL: Record<string, { label: string; tone: "green" | "amber" | "red" | "stone" }> = {
-  pending: { label: "În verificare", tone: "amber" },
-  approved: { label: "Verificat", tone: "green" },
-  declined: { label: "Respins", tone: "red" },
-  submitted: { label: "Trimis", tone: "amber" },
-  manual_review: { label: "În revizuire", tone: "amber" },
-  rejected: { label: "Respins", tone: "red" },
-  draft: { label: "Ciornă", tone: "stone" },
-  published: { label: "Publicat", tone: "green" },
-  paused: { label: "Pus pe pauză", tone: "stone" },
-  removed: { label: "Șters", tone: "red" },
-};
-
-export function StatusBadge({ status }: { status: string }) {
-  const s = STATUS_LABEL[status] ?? { label: status, tone: "stone" as const };
-  return <Badge tone={s.tone}>{s.label}</Badge>;
-}
