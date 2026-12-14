@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { suggestDescription } from "@/app/actions/ai";
-import { inputCls } from "./ui";
+import { btnCls, inputCls } from "./ui";
 
 /** Notițe libere -> AI-ul propune descrierea, care rămâne editabilă. */
 export function DescriptionAssistant({ propertyId, enabled }: { propertyId: string; enabled: boolean }) {
@@ -33,8 +33,8 @@ export function DescriptionAssistant({ propertyId, enabled }: { propertyId: stri
   }
 
   return (
-    <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
-      <p className="text-sm font-medium text-emerald-900">Asistent AI pentru descriere</p>
+    <div className="space-y-2 rounded-2xl border border-gold-200 bg-gold-50 p-4">
+      <p className="text-sm font-bold text-gold-800">✦ Scrie descrierea cu AI</p>
       <textarea
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
@@ -47,11 +47,11 @@ export function DescriptionAssistant({ propertyId, enabled }: { propertyId: stri
         type="button"
         onClick={run}
         disabled={pending}
-        className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60"
+        className={btnCls("ghost", "min-h-[42px] text-sm")}
       >
         {pending ? "Scriu…" : "Scrie-mi descrierea"}
       </button>
-      <p className="text-xs text-emerald-900/70">Completează întâi camerele și suprafața. Textul apare mai jos și îl poți modifica.</p>
+      <p className="text-xs text-gold-800/80">Completează întâi camerele și suprafața. Textul apare mai jos și îl poți modifica.</p>
     </div>
   );
 }

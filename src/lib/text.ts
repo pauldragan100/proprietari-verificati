@@ -46,7 +46,7 @@ export function agencySignals(text: string): string[] {
 }
 
 export function formatEur(n: number): string {
-  return new Intl.NumberFormat("ro-RO", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
+  return new Intl.NumberFormat("ro-RO", { style: "currency", currency: "EUR", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(n);
 }
 
 export const SECTORS = ["Sector 1", "Sector 2", "Sector 3", "Sector 4", "Sector 5", "Sector 6", "Ilfov"] as const;
@@ -70,3 +70,13 @@ export function messageSignals(text: string): string[] {
 }
 
 export const MAX_NEW_CONVERSATIONS_PER_DAY = 10;
+
+/** Variantele de buget din căutare (preț maxim în euro). */
+export const BUDGETS = [
+  { v: "", t: "Orice buget" },
+  { v: "80000", t: "Până la 80.000 €" },
+  { v: "120000", t: "Până la 120.000 €" },
+  { v: "160000", t: "Până la 160.000 €" },
+  { v: "220000", t: "Până la 220.000 €" },
+  { v: "350000", t: "Până la 350.000 €" },
+];
