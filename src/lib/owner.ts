@@ -17,6 +17,7 @@ export type ListingRow = {
   id: string;
   propertyId: string;
   title: string;
+  mode: "vanzare" | "inchiriere";
   priceEur: number;
   rooms: number;
   areaM2: string;
@@ -47,7 +48,7 @@ export async function ownerProperties(userId: string): Promise<PropertyRow[]> {
 
 export async function ownerListings(userId: string): Promise<ListingRow[]> {
   return sql<ListingRow[]>`
-    select l.id, l.property_id, l.title, l.price_eur, l.rooms, l.area_m2, l.status, l.flags,
+    select l.id, l.property_id, l.title, l.mode, l.price_eur, l.rooms, l.area_m2, l.status, l.flags,
            (select count(*)::int from listing_photos ph where ph.listing_id = l.id) as photo_count,
            (select ph.id from listing_photos ph where ph.listing_id = l.id order by position limit 1) as cover_id
     from listings l

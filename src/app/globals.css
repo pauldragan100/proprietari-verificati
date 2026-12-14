@@ -66,3 +66,30 @@ body {
   margin-inline: calc(50% - 50vw);
   padding-inline: calc(50vw - 50%);
 }
+
+/* Pinii cu preț de pe hartă. */
+.pv-pin {
+  background: none;
+  border: 0;
+}
+.leaflet-container .pv-pin a {
+  display: inline-block;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  background: #fff;
+  color: #0e1a33;
+  font-weight: 800;
+  font-size: 13px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(14, 26, 51, 0.25);
+  text-decoration: none;
+}
+.leaflet-container .pv-pin a:hover,
+.leaflet-container .pv-pin a:focus-visible {
+  background: #14254a;
+  color: #fff;
+}
+.leaflet-container {
+  font-family: inherit;
+}

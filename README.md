@@ -24,6 +24,16 @@ MVP: apartamente și case de vânzare în București și Ilfov. Gratuit la lansa
   maxim 10 conversații noi pe zi pe cumpărător, iar AI-ul reține mesajele suspecte pentru revizuire (destinatarul nu le vede).
 - Fără `ANTHROPIC_API_KEY` totul funcționează, doar fără AI: cazurile merg la om, asistentul de descriere e ascuns.
 
+## Design și funcții din simulare (14 dec 2026)
+
+- Paleta bleumarin + auriu, font Plus Jakarta Sans.
+- Vânzare și închiriere (`listings.mode`; la închiriere prețul e chiria lunară).
+- Favorite (inimioara de pe card, pagina `/favorite`).
+- Hartă OpenStreetMap pe pagina de căutare, cu poziții aproximative pe sector (adresa exactă nu apare).
+- Alerte pe e-mail (`/alerte`): la prima publicare a unui anunț, cei cu alerte potrivite primesc un e-mail prin
+  Resend. Trebuie setate `RESEND_API_KEY` și `EMAIL_FROM` (ex. `Proprietari Verificați <alerte@domeniul-tau.ro>`);
+  fără ele alertele se salvează, dar nu se trimite nimic.
+
 ## Etapele următoare
 
 1. La beta: KYC automat (Veriff) și SMS pentru telefon.

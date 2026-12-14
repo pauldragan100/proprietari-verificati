@@ -13,7 +13,9 @@ export function ActionForm({
   className,
   encType,
   resetOnOk,
+  id,
 }: {
+  id?: string;
   action: Action;
   children: React.ReactNode;
   className?: string;
@@ -29,6 +31,7 @@ export function ActionForm({
   return (
     <form
       ref={ref}
+      id={id}
       action={formAction}
       // Trimitem manual ca React să nu golească formularul când serverul întoarce o eroare.
       onSubmit={(e) => {

@@ -7,7 +7,8 @@ import { sql } from "@/lib/db";
 import { audit, requireUser } from "@/lib/auth";
 import { after } from "next/server";
 import { runOwnershipCheck } from "@/lib/checks";
-import { agencySignals, MAX_ACTIVE_LISTINGS, SECTORS } from "@/lib/text";
+import { agencySignals, MAX_ACTIVE_LISTINGS, PRICE_LIMITS, SECTORS } from "@/lib/text";
+import { notifyAlerts } from "@/lib/alerts";
 import { canPublishFor, latestIdentity } from "@/lib/owner";
 import { fileToBuffer, imageMime, isPdf, MAX_PDF_BYTES, MAX_PHOTO_BYTES, MAX_PHOTOS, sha256 } from "@/lib/files";
 import type { FormState } from "@/components/form";
@@ -83,7 +84,7 @@ export async function submitProperty(_: FormState, data: FormData): Promise<Form
   after(() => runOwnershipCheck(checkId));
 
   revalidatePath("/proprietar");
-  redirect("/proprietar");
+  redirect("/proprietar?trimis=1");
 }
 
 /* ---------- Anunțuri ---------- */
@@ -92,7 +93,8 @@ const listingSchema = z.object({
   propertyId: z.uuid(),
   title: z.string().trim().min(10, "Titlul are minim 10 caractere.").max(100, "Titlul are maxim 100 de caractere."),
   description: z.string().trim().min(80, "Descrierea are minim 80 de caractere.").max(5000),
-  priceEur: z.coerce.number().int("Prețul e un număr întreg.").min(5000, "Prețul pare prea mic.").max(10_000_000),
+  mode: z.enum(["vanzare", "inchiriere"]).default("vanzare"),
+  priceEur: z.coerce.number().int("Prețul e un număr întreg.").positive("Scrie prețul."),
   rooms: z.coerce.number().int().min(1).max(10),
   areaM2: z.coerce.number().min(10, "Suprafața pare prea mică.").max(2000),
   floor: z.string().trim().max(30).optional(),
@@ -104,6 +106,9 @@ export async function createListing(_: FormState, data: FormData): Promise<FormS
   const parsed = listingSchema.safeParse(Object.fromEntries([...data.entries()].filter(([, v]) => typeof v === "string")));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const l = parsed.data;
+  const lim = PRICE_LIMITS[l.mode];
+  if (l.priceEur < lim.min) return { error: l.mode === "inchiriere" ? "Chiria pare prea mică." : "Prețul pare prea mic." };
+  if (l.priceEur > lim.max) return { error: l.mode === "inchiriere" ? "Chiria pare prea mare (în euro pe lună)." : "Prețul pare prea mare." };
 
   const allowed = await canPublishFor(user.id, l.propertyId);
   if (!allowed.ok) return { error: allowed.why };
@@ -133,8 +138,8 @@ export async function createListing(_: FormState, data: FormData): Promise<FormS
 
   const id = await sql.begin(async (tx) => {
     const [row] = await tx<{ id: string }[]>`
-      insert into listings (property_id, owner_id, title, description, price_eur, rooms, area_m2, floor, year_built, flags)
-      values (${l.propertyId}, ${user.id}, ${l.title}, ${l.description}, ${l.priceEur}, ${l.rooms}, ${l.areaM2},
+      insert into listings (property_id, owner_id, title, description, mode, price_eur, rooms, area_m2, floor, year_built, flags)
+      values (${l.propertyId}, ${user.id}, ${l.title}, ${l.description}, ${l.mode}, ${l.priceEur}, ${l.rooms}, ${l.areaM2},
               ${l.floor || null}, ${l.yearBuilt === "" || l.yearBuilt === undefined ? null : l.yearBuilt}, ${flags})
       returning id`;
     for (const [i, p] of photos.entries()) {
@@ -154,8 +159,8 @@ export async function setListingStatus(data: FormData) {
   const status = String(data.get("status"));
   if (!["published", "paused", "removed"].includes(status)) return;
 
-  const [l] = await sql<{ propertyId: string; flags: string[] }[]>`
-    select property_id, flags from listings where id = ${id} and owner_id = ${user.id}`;
+  const [l] = await sql<{ propertyId: string; flags: string[]; publishedAt: Date | null }[]>`
+    select property_id, flags, published_at from listings where id = ${id} and owner_id = ${user.id}`;
   if (!l) return;
   if (status === "published") {
     if (!(await canPublishFor(user.id, l.propertyId)).ok) return;
@@ -170,6 +175,8 @@ export async function setListingStatus(data: FormData) {
       published_at = case when ${status} = 'published' then coalesce(published_at, now()) else published_at end
     where id = ${id} and owner_id = ${user.id}`;
   await audit(user.id, `anunt.${status}`, id);
+  // Prima publicare: anunțăm pe e-mail cumpărătorii cu alerte potrivite (după răspuns, ca să nu aștepte proprietarul).
+  if (status === "published" && !l.publishedAt) after(() => notifyAlerts(id));
   revalidatePath("/proprietar");
   revalidatePath("/anunturi");
 }
