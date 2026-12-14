@@ -1,5 +1,6 @@
 // Rulează migrațiile SQL din db/migrations, în ordine, o singură dată fiecare.
 import postgres from "postgres";
+import bcrypt from "bcryptjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -21,9 +22,29 @@ async function main() {
       console.log(`migrat: ${file}`);
     }
     console.log("migrații la zi");
+    await resetAdminPassword(sql);
   } finally {
     await sql.end();
   }
+}
+
+/**
+ * Recuperarea contului de administrator fără e-mail: dacă în Render e setat ADMIN_PASSWORD_RESET
+ * (minim 10 caractere), la pornire parola conturilor din ADMIN_EMAILS devine această valoare.
+ * După ce intri în cont, șterge variabila din Render.
+ */
+async function resetAdminPassword(sql: postgres.Sql) {
+  const pw = process.env.ADMIN_PASSWORD_RESET;
+  if (!pw) return;
+  if (pw.length < 10) {
+    console.warn("ADMIN_PASSWORD_RESET ignorat: are sub 10 caractere");
+    return;
+  }
+  const emails = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!emails.length) return;
+  const hash = await bcrypt.hash(pw, 12);
+  const rows = await sql`update users set password_hash = ${hash}, status = 'active' where lower(email) = any(${emails}) returning email`;
+  console.log(`parola de administrator resetată pentru ${rows.length} cont(uri); șterge ADMIN_PASSWORD_RESET din Render`);
 }
 
 main().catch((e) => {

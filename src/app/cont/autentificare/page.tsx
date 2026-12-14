@@ -23,6 +23,9 @@ export default async function Page({ searchParams }: PageProps<"/cont/autentific
           <Field label={L("Parolă", "Password")}>
             <input name="password" type="password" required autoComplete="current-password" className={inputCls} />
           </Field>
+          <p className="text-sm">
+            <Link href="/cont/parola-uitata" className="text-navy-700 underline">{L("Am uitat parola", "Forgot password?")}</Link>
+          </p>
           <Submit>{L("Intră", "Log in")}</Submit>
         </ActionForm>
       </Card>
