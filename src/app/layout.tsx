@@ -14,6 +14,7 @@ import { unreadCount } from "@/lib/messages";
 import { unreadNotifications } from "@/lib/notifications";
 import { favoriteCount } from "@/lib/listings";
 import { btnCls } from "@/components/ui";
+import { MobileMenu } from "@/components/mobile-menu";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin", "latin-ext"],
@@ -110,7 +111,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <header className="border-b border-ink-200 bg-white">
           <div className="relative mx-auto flex min-h-[64px] max-w-[1200px] items-center justify-between gap-2 px-4 md:flex-wrap md:gap-3 md:min-h-[72px] md:px-6">
             <Logo en={locale === "en"} />
-            <details className="group order-3 md:hidden">
+            <Suspense fallback={null}>
+            <MobileMenu className="group order-3 md:hidden">
               <summary className={`${navLink} inline-flex cursor-pointer list-none items-center`} aria-label={L("Meniu", "Menu")}>
                 <svg aria-hidden width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4}>
                   <path d="M4 7h16M4 12h16M4 17h16" />
@@ -125,7 +127,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                   </Suspense>
                 </div>
               </nav>
-            </details>
+            </MobileMenu>
+            </Suspense>
             <nav aria-label={L("Meniu", "Menu")} className="hidden flex-wrap items-center gap-1.5 md:flex">
               {navLinks}
             </nav>
