@@ -204,6 +204,9 @@ export default async function Page({ searchParams }: PageProps<"/proprietar">) {
               <Link href={`/proprietar/anunt/${l.id}/vizionari`} className={btnCls("ghost", "min-h-10 text-sm")}>
                 {L("Vizionări", "Viewings")}
               </Link>
+              <Link href={`/proprietar/anunt/${l.id}/asistent`} className={btnCls("ghost", "min-h-10 text-sm")}>
+                {L("Răspunsuri automate", "Auto-replies")}
+              </Link>
               <form action={setListingStatus} className="flex gap-2">
                 <input type="hidden" name="id" value={l.id} />
                 {l.status === "pending_review" ? null : l.status !== "published" ? (

@@ -4,11 +4,11 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
 
 // Un singur model, cel implicit recomandat. Fallback-ul server-side preia cererile refuzate.
-const MODEL = "claude-opus-5-5";
-const FALLBACK_BETA = "server-side-fallback-2026-07-01";
+export const MODEL = "claude-opus-5-5";
+export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
 let client: Anthropic | null = null;
-function getClient(): Anthropic | null {
+export function getClient(): Anthropic | null {
   if (!process.env.ANTHROPIC_API_KEY) return null;
   client ??= new Anthropic();
   return client;

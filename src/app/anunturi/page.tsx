@@ -193,6 +193,13 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
             {pages > 1 && ` · ${L(`pagina ${page} din ${pages}`, `page ${page} of ${pages}`)}`} ·{" "}
             {L("fără comision", "no commission")}
           </p>
+          <Link href="/asistent" className="mb-5 flex items-center gap-3 rounded-2xl border border-gold-200 bg-gold-50 px-4 py-3 text-sm text-ink-900 no-underline hover:border-gold-400">
+            <span aria-hidden className="text-xl">💬</span>
+            <span>
+              <b>{L("Nu știi ce filtre să alegi?", "Not sure which filters to pick?")}</b>{" "}
+              {L("Spune-i agentului virtual ce cauți, cu vorbele tale, și îți găsește anunțurile potrivite.", "Tell the virtual agent what you need, in your own words, and it finds the right listings.")}
+            </span>
+          </Link>
           {results.length === 0 ? (
             <div className="rounded-[20px] border-[1.5px] border-dashed border-ink-300 p-10 text-center">
               <h2 className="mb-2 text-xl font-bold">

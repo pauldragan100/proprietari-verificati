@@ -8,7 +8,7 @@ import { reportMessage, sendMessage } from "@/app/actions/messages";
 import { getLocale } from "@/lib/locale";
 import { INTL_LOCALE, makeL } from "@/lib/i18n";
 
-type Msg = { id: string; senderId: string; body: string; status: string; createdAt: Date; moderation: { contact?: string[]; payment?: string[] } | null };
+type Msg = { id: string; senderId: string; body: string; status: string; createdAt: Date; autoReply: boolean; moderation: { contact?: string[]; payment?: string[] } | null };
 
 export default async function Page({ params, searchParams }: PageProps<"/mesaje/[id]">) {
   const { retinut } = await searchParams;
@@ -26,7 +26,7 @@ export default async function Page({ params, searchParams }: PageProps<"/mesaje/
 
   // Mesajele reținute la moderare le vede doar expeditorul (marcate), nu și destinatarul.
   const msgs = await sql<Msg[]>`
-    select id, sender_id, body, status, created_at, moderation from messages
+    select id, sender_id, body, status, created_at, auto_reply, moderation from messages
     where conversation_id = ${id} and (status = 'visible' or (status = 'held' and sender_id = ${user.id}))
     order by created_at`;
   const readCol = isBuyer ? sql`buyer_read_at` : sql`owner_read_at`;
@@ -70,6 +70,11 @@ export default async function Page({ params, searchParams }: PageProps<"/mesaje/
           return (
             <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-navy-700 text-white" : "bg-ink-100 text-ink-900"}`}>
+                {m.autoReply && (
+                  <p className={`mb-1 text-[11px] font-bold uppercase tracking-wide ${mine ? "text-gold-200" : "text-gold-700"}`}>
+                    {L("Răspuns automat · asistentul virtual al proprietarului", "Automatic reply · the owner’s virtual assistant")}
+                  </p>
+                )}
                 <p className="whitespace-pre-line">{m.body}</p>
                 <p className={`mt-1 text-[11px] ${mine ? "text-gold-100" : "text-ink-500"}`}>
                   {fmt.format(new Date(m.createdAt))}
