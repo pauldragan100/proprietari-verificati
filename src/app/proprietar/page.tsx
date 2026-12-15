@@ -176,7 +176,7 @@ export default async function Page({ searchParams }: PageProps<"/proprietar">) {
             <Card key={l.id} className="flex flex-wrap items-center gap-4">
               {l.coverId ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={`/api/foto/${l.coverId}`} alt="" className="h-16 w-24 rounded-xl object-cover" />
+                <img src={`/api/foto/${l.coverId}?m=1`} alt="" className="h-16 w-24 rounded-xl object-cover" />
               ) : (
                 <div className="h-16 w-24 rounded-xl bg-ink-100" />
               )}
@@ -190,6 +190,9 @@ export default async function Page({ searchParams }: PageProps<"/proprietar">) {
                 )}
               </div>
               <StatusBadge status={l.status} />
+              <Link href={`/proprietar/anunt/${l.id}/editare`} className={btnCls("ghost", "min-h-10 text-sm")}>
+                {L("Modifică", "Edit")}
+              </Link>
               <Link href={`/proprietar/anunt/${l.id}/vizionari`} className={btnCls("ghost", "min-h-10 text-sm")}>
                 {L("Vizionări", "Viewings")}
               </Link>

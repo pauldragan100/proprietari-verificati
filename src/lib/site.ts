@@ -17,3 +17,5 @@ export const OPERATOR = {
   id: process.env.OPERATOR_ID || null,
   address: process.env.OPERATOR_ADDRESS || null,
 };
+
+export const SITE_URL = (process.env.SITE_URL ?? "https://proprietari-verificati.onrender.com").replace(/\/$/, "");

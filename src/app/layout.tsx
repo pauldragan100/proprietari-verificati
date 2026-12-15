@@ -5,7 +5,7 @@ import "./globals.css";
 import { getCurrentUser } from "@/lib/auth";
 import { logout } from "./actions/auth";
 import { Suspense } from "react";
-import { SITE_NAME, SITE_NAME_EN, SITE_TAGLINE, SITE_TAGLINE_EN } from "@/lib/site";
+import { SITE_NAME, SITE_NAME_EN, SITE_TAGLINE, SITE_TAGLINE_EN, SITE_URL } from "@/lib/site";
 import { getL, getLocale } from "@/lib/locale";
 import { makeL } from "@/lib/i18n";
 import { LocaleProvider } from "@/components/locale-provider";
@@ -25,6 +25,7 @@ const jakarta = Plus_Jakarta_Sans({
 export async function generateMetadata(): Promise<Metadata> {
   const L = await getL();
   return {
+    metadataBase: new URL(SITE_URL),
     title: { default: L(SITE_NAME, SITE_NAME_EN), template: `%s · ${L(SITE_NAME, SITE_NAME_EN)}` },
     description: L(SITE_TAGLINE, SITE_TAGLINE_EN),
   };
@@ -34,7 +35,7 @@ const navLink = "rounded-lg px-2 py-3 text-[15px] font-semibold text-ink-900 no-
 
 function Logo({ en }: { en: boolean }) {
   return (
-    <Link href="/" className="flex items-center gap-2.5 py-2 text-[19px] font-extrabold text-ink-900 no-underline">
+    <Link href="/" className="flex min-w-0 items-center gap-2 py-2 text-[16px] font-extrabold text-ink-900 no-underline sm:gap-2.5 sm:text-[19px]">
       <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-navy-700">
         <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.4}>
           <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
@@ -106,26 +107,33 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {L("Sari la conținut", "Skip to content")}
         </a>
         <header className="border-b border-ink-200 bg-white">
-          <div className="relative mx-auto flex min-h-[64px] max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 md:min-h-[72px] md:px-6">
+          <div className="relative mx-auto flex min-h-[64px] max-w-[1200px] items-center justify-between gap-2 px-4 md:flex-wrap md:gap-3 md:min-h-[72px] md:px-6">
             <Logo en={locale === "en"} />
-            <details className="group md:hidden">
-              <summary className={`${navLink} cursor-pointer list-none`} aria-label={L("Meniu", "Menu")}>
+            <details className="group order-3 md:hidden">
+              <summary className={`${navLink} inline-flex cursor-pointer list-none items-center`} aria-label={L("Meniu", "Menu")}>
                 <svg aria-hidden width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4}>
                   <path d="M4 7h16M4 12h16M4 17h16" />
                 </svg>
                 {notes + unread > 0 && <span className="ml-1 rounded-full bg-gold-400 px-1.5 py-0.5 text-xs font-bold text-gold-900">{notes + unread}</span>}
               </summary>
-              <nav aria-label={L("Meniu", "Menu")} className="absolute left-0 right-0 z-[1000] flex flex-col border-b border-ink-200 bg-white px-6 pb-4 shadow-lg">
+              <nav aria-label={L("Meniu", "Menu")} className="absolute left-0 right-0 top-full z-[1000] flex flex-col border-b border-ink-200 bg-white px-6 pb-4 shadow-lg">
                 {navLinks}
+                <div className="py-2">
+                  <Suspense fallback={null}>
+                    <LangSwitch />
+                  </Suspense>
+                </div>
               </nav>
             </details>
             <nav aria-label={L("Meniu", "Menu")} className="hidden flex-wrap items-center gap-1.5 md:flex">
               {navLinks}
             </nav>
-            <div className="flex items-center gap-2.5">
-            <Suspense fallback={null}>
-              <LangSwitch />
-            </Suspense>
+            <div className="order-2 ml-auto flex items-center gap-2.5 md:order-none md:ml-0">
+            <span className="max-md:hidden">
+              <Suspense fallback={null}>
+                <LangSwitch />
+              </Suspense>
+            </span>
             <Link href={isOwner ? "/proprietar/proprietate/noua" : "/cont/inregistrare?rol=owner"} className={btnCls("accent", "max-md:min-h-10 max-md:px-3 max-md:text-sm")}>
               <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3}>
                 <path d="M12 5v14M5 12h14" />

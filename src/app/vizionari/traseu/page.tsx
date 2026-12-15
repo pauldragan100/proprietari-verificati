@@ -66,7 +66,7 @@ export default async function Page({ searchParams }: PageProps<"/vizionari/trase
             {listings.map((l) => (
               <li key={l.id} className="flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={l.coverId ? `/api/foto/${l.coverId}` : PLACEHOLDER_PHOTO} alt="" className="h-12 w-16 rounded-lg object-cover" />
+                <img src={l.coverId ? `/api/foto/${l.coverId}?m=1` : PLACEHOLDER_PHOTO} alt="" className="h-12 w-16 rounded-lg object-cover" />
                 <div className="min-w-0 flex-1">
                   <Link href={`/anunturi/${l.id}`} className="block truncate font-semibold hover:underline">{l.title}</Link>
                   <span className="text-sm text-ink-600">{placeText(l, locale)}</span>

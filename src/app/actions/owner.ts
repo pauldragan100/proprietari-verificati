@@ -14,7 +14,7 @@ import { getL } from "@/lib/locale";
 import type { Translate } from "@/lib/i18n";
 import { notifyAlerts } from "@/lib/alerts";
 import { canPublishFor, cfKey, latestIdentity } from "@/lib/owner";
-import { stripImageMetadata } from "@/lib/image-meta";
+import { processPhoto, type ProcessedPhoto } from "@/lib/photos";
 import { fileToBuffer, imageMime, isPdf, pdfActiveContent, MAX_PDF_BYTES, MAX_PHOTO_BYTES, MAX_PHOTOS, sha256 } from "@/lib/files";
 import type { FormState } from "@/components/form";
 
@@ -134,6 +134,34 @@ const listingSchema = (L: Translate) =>
     yearBuilt: z.union([z.literal(""), z.coerce.number().int().min(1850).max(2030)]).optional(),
   });
 
+/** Citește și re-encodează pozele din formular (fără EXIF, max. 2000 px, amprentă dHash). */
+async function readPhotos(data: FormData, L: Translate): Promise<{ photos: ProcessedPhoto[] } | { error: string }> {
+  const photos: ProcessedPhoto[] = [];
+  for (const f of data.getAll("photos")) {
+    const buf = await fileToBuffer(f);
+    if (!buf) continue;
+    if (buf.length > MAX_PHOTO_BYTES) return { error: L("O fotografie depășește 6 MB. Încearcă din nou: pozele se micșorează automat în browser.", "A photo is larger than 6 MB. Try again: photos are resized automatically in the browser.") };
+    if (!imageMime(buf)) return { error: L("Fotografiile trebuie să fie JPG, PNG sau WebP.", "Photos must be JPG, PNG or WebP.") };
+    try {
+      photos.push(await processPhoto(buf));
+    } catch {
+      return { error: L("O fotografie nu a putut fi citită. Încearcă alt fișier.", "A photo could not be read. Try another file.") };
+    }
+  }
+  return { photos };
+}
+
+/** Aceeași poză (chiar recomprimată sau micșorată) apare la alt cont? Distanță Hamming ≤ 8 pe dHash (PV-10). */
+async function photosSeenElsewhere(photos: ProcessedPhoto[], ownerId: string): Promise<string | null> {
+  for (const p of photos) {
+    const [hit] = await sql`
+      select 1 from listing_photos ph join listings li on li.id = ph.listing_id
+      where ph.dhash is not null and li.owner_id <> ${ownerId} and bit_count(ph.dhash # ${p.dhash}::bit(64)) <= 8 limit 1`;
+    if (hit) return "poze aproape identice cu ale altui cont";
+  }
+  return null;
+}
+
 export async function createListing(_: FormState, data: FormData): Promise<FormState> {
   const user = await requireUser(["owner", "admin"]);
   const L = await getL();
@@ -152,25 +180,15 @@ export async function createListing(_: FormState, data: FormData): Promise<FormS
   // Formulările suspecte nu mai blochează: anunțul ajunge la un om înainte de publicare (PV-25, PV-09).
   const textSignals = textFlags(l.title, l.description);
 
-  const photos: { buf: Buffer; mime: string }[] = [];
-  for (const f of data.getAll("photos")) {
-    const buf = await fileToBuffer(f);
-    if (!buf) continue;
-    if (buf.length > MAX_PHOTO_BYTES) return { error: L("O fotografie depășește 6 MB.", "A photo is larger than 6 MB.") };
-    const mime = imageMime(buf);
-    if (!mime) return { error: L("Fotografiile trebuie să fie JPG, PNG sau WebP.", "Photos must be JPG, PNG or WebP.") };
-    // Fără EXIF: pozele de pe telefon conțin coordonatele GPS ale locuinței.
-    photos.push({ buf: stripImageMetadata(buf, mime), mime });
-  }
+  const read = await readPhotos(data, L);
+  if ("error" in read) return read;
+  const photos = read.photos;
   if (photos.length < 3) return { error: L("Adaugă cel puțin 3 fotografii.", "Add at least 3 photos.") };
   if (photos.length > MAX_PHOTOS) return { error: L(`Maxim ${MAX_PHOTOS} fotografii.`, `At most ${MAX_PHOTOS} photos.`) };
 
-  // Semnal anti-agenți: aceleași poze apar în anunțurile altui cont.
-  const hashes = photos.map((p) => sha256(p.buf));
-  const [dup] = await sql`
-    select 1 from listing_photos ph join listings li on li.id = ph.listing_id
-    where ph.sha256 = any(${hashes}) and li.owner_id <> ${user.id} limit 1`;
-  const flags = [...textSignals, ...(dup ? ["poze identice cu alt cont"] : [])];
+  const hashes = photos.map((p) => sha256(p.data));
+  const dup = await photosSeenElsewhere(photos, user.id);
+  const flags = [...textSignals, ...(dup ? [dup] : [])];
 
   const id = await sql.begin(async (tx) => {
     const [row] = await tx<{ id: string }[]>`
@@ -179,9 +197,10 @@ export async function createListing(_: FormState, data: FormData): Promise<FormS
               ${l.floor || null}, ${l.yearBuilt === "" || l.yearBuilt === undefined ? null : l.yearBuilt}, ${flags})
       returning id`;
     for (const [i, p] of photos.entries()) {
-      await tx`insert into listing_photos (listing_id, position, mime, sha256, data)
-               values (${row.id}, ${i}, ${p.mime}, ${hashes[i]}, ${p.buf})`;
+      await tx`insert into listing_photos (listing_id, position, mime, sha256, data, thumb, dhash, processed_at)
+               values (${row.id}, ${i}, ${p.mime}, ${hashes[i]}, ${p.data}, ${p.thumb}, ${p.dhash}::bit(64), now())`;
     }
+    await tx`insert into listing_price_history (listing_id, price_eur) values (${row.id}, ${l.priceEur})`;
     return row.id;
   });
   await audit(user.id, "anunt.creat", id, { flags });
@@ -226,4 +245,67 @@ export async function setListingStatus(data: FormData) {
   if (status === "published" && !l.publishedAt) after(() => notifyAlerts(id));
   revalidatePath("/proprietar");
   revalidatePath("/anunturi");
+}
+
+/**
+ * Modificarea unui anunț existent (PV-13): text, preț, poze. Prețul nou intră în istoric (vizibil cumpărătorilor);
+ * pozele noi, semnalele din text sau o scădere mare de preț trimit anunțul publicat din nou la aprobare (PV-09).
+ */
+export async function updateListing(_: FormState, data: FormData): Promise<FormState> {
+  const user = await requireUser(["owner", "admin"]);
+  const L = await getL();
+  const id = String(data.get("id") ?? "");
+  if (!/^[0-9a-f-]{36}$/.test(id)) return { error: L("Anunț inexistent.", "Listing not found.") };
+  const [cur] = await sql<{ propertyId: string; mode: "vanzare" | "inchiriere"; priceEur: number; status: string }[]>`
+    select property_id, mode, price_eur, status from listings where id = ${id} and owner_id = ${user.id} and status <> 'removed'`;
+  if (!cur) return { error: L("Anunț inexistent.", "Listing not found.") };
+  const fields = Object.fromEntries([...data.entries()].filter(([, v]) => typeof v === "string"));
+  const parsed = listingSchema(L).safeParse({ ...fields, propertyId: cur.propertyId, mode: cur.mode });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const l = parsed.data;
+  const lim = PRICE_LIMITS[cur.mode];
+  if (l.priceEur < lim.min || l.priceEur > lim.max) return { error: L("Prețul nu pare corect.", "The price does not look right.") };
+
+  const existing = await sql<{ id: string }[]>`select id from listing_photos where listing_id = ${id} order by position`;
+  const remove = new Set(data.getAll("removePhoto").map(String).filter((p) => existing.some((e) => e.id === p)));
+  const read = await readPhotos(data, L);
+  if ("error" in read) return read;
+  const added = read.photos;
+  const total = existing.length - remove.size + added.length;
+  if (total < 3) return { error: L("Anunțul trebuie să aibă cel puțin 3 fotografii.", "The listing needs at least 3 photos.") };
+  if (total > MAX_PHOTOS) return { error: L(`Maxim ${MAX_PHOTOS} fotografii.`, `At most ${MAX_PHOTOS} photos.`) };
+
+  const flags = textFlags(l.title, l.description);
+  const dup = added.length ? await photosSeenElsewhere(added, user.id) : null;
+  if (dup) flags.push(dup);
+  const bigDrop = l.priceEur < cur.priceEur * 0.7;
+  const recheck = cur.status === "published" && (flags.length > 0 || added.length > 0 || bigDrop);
+  const cover = String(data.get("cover") ?? "");
+
+  await sql.begin(async (tx) => {
+    await tx`
+      update listings set title = ${l.title}, description = ${l.description}, price_eur = ${l.priceEur}, rooms = ${l.rooms},
+        area_m2 = ${l.areaM2}, floor = ${l.floor || null}, year_built = ${l.yearBuilt === "" || l.yearBuilt === undefined ? null : l.yearBuilt},
+        flags = ${flags}, updated_at = now(),
+        status = case when ${recheck} then 'pending_review' else status end,
+        review_reason = case when ${recheck} then ${`modificat după publicare: ${[added.length ? "poze noi" : null, bigDrop ? "preț scăzut cu peste 30%" : null, ...flags].filter(Boolean).join("; ")}`} else review_reason end
+      where id = ${id}`;
+    if (l.priceEur !== cur.priceEur) await tx`insert into listing_price_history (listing_id, price_eur) values (${id}, ${l.priceEur})`;
+    if (remove.size) await tx`delete from listing_photos where listing_id = ${id} and id = any(${[...remove]})`;
+    const [{ maxPos }] = await tx<{ maxPos: number }[]>`select coalesce(max(position), -1)::int as max_pos from listing_photos where listing_id = ${id}`;
+    for (const [i, p] of added.entries()) {
+      await tx`insert into listing_photos (listing_id, position, mime, sha256, data, thumb, dhash, processed_at)
+               values (${id}, ${maxPos + 1 + i}, ${p.mime}, ${sha256(p.data)}, ${p.data}, ${p.thumb}, ${p.dhash}::bit(64), now())`;
+    }
+    if (/^[0-9a-f-]{36}$/.test(cover) && !remove.has(cover))
+      await tx`update listing_photos set position = case when id = ${cover} then -1 else position end where listing_id = ${id}`;
+  });
+  await audit(user.id, "anunt.modificat", id, { pret: l.priceEur !== cur.priceEur ? [cur.priceEur, l.priceEur] : undefined, pozeNoi: added.length, pozeSterse: remove.size, reverificare: recheck });
+  revalidatePath("/proprietar");
+  revalidatePath(`/anunturi/${id}`);
+  return {
+    ok: recheck
+      ? L("Am salvat modificările. Un coleg verifică anunțul înainte să reapară (de obicei în 24 de ore).", "Changes saved. A colleague checks the listing before it reappears (usually within 24 hours).")
+      : L("Am salvat modificările.", "Changes saved."),
+  };
 }

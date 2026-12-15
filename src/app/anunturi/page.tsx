@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { searchListings, type ListingSort } from "@/lib/listings";
+import { countListings, searchListings, type ListingSort } from "@/lib/listings";
 import { ListingCard } from "@/components/listing-card";
 import { btnCls, inputCls } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/form";
@@ -9,13 +9,21 @@ import { getCurrentUser } from "@/lib/auth";
 import { approxPosition, ROMANIA_CENTER } from "@/lib/geo";
 import { BUCURESTI, COUNTIES, isCounty, isSector, placeText } from "@/lib/ro-geo";
 import { LocationFilter } from "@/components/location-fields";
+import { MobileFilters } from "@/components/mobile-filters";
 import { budgetOptions, formatPrice, type ListingMode } from "@/lib/text";
 import { getLocale, titleMeta } from "@/lib/locale";
 import { makeL } from "@/lib/i18n";
 
-export function generateMetadata() {
-  return titleMeta("Anunțuri", "Listings");
+export async function generateMetadata({ searchParams }: PageProps<"/anunturi">) {
+  const sp = await searchParams;
+  const m = await titleMeta(sp.tip === "inchiriere" ? "Locuințe de închiriat de la proprietari" : "Locuințe de vânzare de la proprietari", sp.tip === "inchiriere" ? "Homes for rent from owners" : "Homes for sale from owners");
+  // Doar pagina de bază și cea pe județ se indexează; combinațiile de filtre nu (PV-30).
+  const extra = Object.keys(sp).some((k) => !["tip", "judet", "pagina"].includes(k));
+  const canonical = `/anunturi${sp.tip === "inchiriere" ? "?tip=inchiriere" : ""}`;
+  return { ...m, alternates: { canonical }, robots: extra ? { index: false, follow: true } : undefined };
 }
+
+const PER_PAGE = 24;
 
 const num = (v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? Number(v) : undefined);
 const str = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 60) : "");
@@ -53,11 +61,15 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
     maxPrice: num(sp.pretMax),
     minPrice: num(sp.pretMin),
     q: q || undefined,
+    kind: sp.tip_imobil === "casa" || sp.tip_imobil === "apartament" ? (sp.tip_imobil as "casa" | "apartament") : undefined,
+    minArea: num(sp.suprafataMin),
     sort,
     userId: user?.id,
   };
-  const results = await searchListings(filters);
-  const hasFilters = Boolean(county || sector || filters.rooms || filters.maxPrice || filters.minPrice || q);
+  const page = Math.max(1, Math.min(500, num(sp.pagina) ?? 1));
+  const [results, total] = await Promise.all([searchListings({ ...filters, offset: (page - 1) * PER_PAGE }, PER_PAGE), countListings(filters)]);
+  const pages = Math.max(1, Math.ceil(total / PER_PAGE));
+  const hasFilters = Boolean(county || sector || filters.rooms || filters.maxPrice || filters.minPrice || q || filters.kind || filters.minArea);
   const budgets = budgetOptions(mode, locale);
 
   // Linkurile păstrează restul filtrelor.
@@ -80,7 +92,7 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
   const mapCenter: [number, number] = countyInfo ? [countyInfo.lat, countyInfo.lng] : ROMANIA_CENTER;
   const tab = (m: ListingMode, t: string) => (
     <Link
-      href={hrefWith({ tip: m === "inchiriere" ? "inchiriere" : "", pretMax: "", pretMin: "" })}
+      href={hrefWith({ tip: m === "inchiriere" ? "inchiriere" : "", pretMax: "", pretMin: "", pagina: "" })}
       aria-current={mode === m ? "page" : undefined}
       className={`inline-flex min-h-[42px] items-center rounded-[10px] px-[18px] text-[15px] font-bold no-underline ${
         mode === m ? "bg-gold-100 text-gold-700" : "text-ink-600 hover:text-ink-900"
@@ -103,6 +115,7 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
             {L("Zonă sau cuvânt cheie", "Area or keyword")}
             <input name="q" defaultValue={q} placeholder={L("ex. Floreasca, metrou, balcon", "e.g. Floreasca, metro, balcony")} className={inputCls} />
           </label>
+          <MobileFilters active={[county, filters.maxPrice, filters.kind, filters.minArea, sort !== "noi" ? sort : null].filter(Boolean).length}>
           <LocationFilter county={county} sector={sector} />
           <label className={`${fld} flex-[0_1_190px]`}>
             {mode === "inchiriere" ? L("Chirie", "Rent") : L("Buget", "Budget")}
@@ -121,6 +134,24 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
               <option value="desc">{L("Preț descrescător", "Price: high to low")}</option>
             </select>
           </label>
+          <details className="flex-[0_1_auto] self-end" open={Boolean(filters.kind || filters.minArea)}>
+            <summary className={btnCls("ghost", "cursor-pointer list-none")}>{L("Mai multe filtre", "More filters")}</summary>
+            <div className="mt-2 flex flex-wrap gap-2.5">
+              <label className={`${fld} w-[160px]`}>
+                {L("Tip locuință", "Home type")}
+                <select name="tip_imobil" defaultValue={filters.kind ?? ""} className={inputCls}>
+                  <option value="">{L("Oricare", "Any")}</option>
+                  <option value="apartament">{L("Apartament", "Flat")}</option>
+                  <option value="casa">{L("Casă", "House")}</option>
+                </select>
+              </label>
+              <label className={`${fld} w-[160px]`}>
+                {L("Suprafață minimă (m²)", "Minimum area (m²)")}
+                <input name="suprafataMin" type="number" min={10} max={2000} inputMode="numeric" defaultValue={filters.minArea ?? ""} className={inputCls} />
+              </label>
+            </div>
+          </details>
+          </MobileFilters>
           {roomsNow && <input type="hidden" name="camere" value={roomsNow} />}
           {filters.minPrice && <input type="hidden" name="pretMin" value={filters.minPrice} />}
           <button className={btnCls("primary", "flex-[0_1_120px]")}>
@@ -136,7 +167,7 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
           {ROOMS.map((r) => (
             <Link
               key={r.v}
-              href={hrefWith({ camere: r.v })}
+              href={hrefWith({ camere: r.v, pagina: "" })}
               aria-current={roomsNow === r.v ? "true" : undefined}
               className={`inline-flex min-h-[42px] items-center rounded-full border-[1.5px] px-4 text-sm font-semibold no-underline ${
                 roomsNow === r.v ? "border-ink-900 bg-ink-900 text-white" : "border-ink-300 bg-white text-ink-900 hover:border-navy-700"
@@ -157,8 +188,9 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
               : L(", direct de la proprietari", ", straight from the owners")}
           </h1>
           <p className="mb-5 mt-1.5 text-ink-600">
-            {results.length}{" "}
-            {results.length === 1 ? L("anunț verificat", "verified listing") : L("anunțuri verificate", "verified listings")} ·{" "}
+            {total}{" "}
+            {total === 1 ? L("anunț verificat", "verified listing") : L("anunțuri verificate", "verified listings")}
+            {pages > 1 && ` · ${L(`pagina ${page} din ${pages}`, `page ${page} of ${pages}`)}`} ·{" "}
             {L("fără comision", "no commission")}
           </p>
           {results.length === 0 ? (
@@ -175,6 +207,18 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
             <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-[18px]">
               {results.map((l) => <ListingCard key={l.id} l={l} />)}
             </div>
+          )}
+          {pages > 1 && (
+            <nav aria-label={L("Pagini", "Pages")} className="mt-6 flex flex-wrap items-center gap-2">
+              {page > 1 && <Link rel="prev" href={hrefWith({ pagina: page > 2 ? String(page - 1) : "" })} className={btnCls("ghost")}>← {L("Înapoi", "Previous")}</Link>}
+              {Array.from({ length: pages }, (_, i) => i + 1)
+                .filter((n) => n === 1 || n === pages || Math.abs(n - page) <= 2)
+                .map((n) => (
+                  <Link key={n} href={hrefWith({ pagina: n > 1 ? String(n) : "" })} aria-current={n === page ? "page" : undefined}
+                    className={btnCls(n === page ? "primary" : "ghost", "min-w-12")}>{n}</Link>
+                ))}
+              {page < pages && <Link rel="next" href={hrefWith({ pagina: String(page + 1) })} className={btnCls("ghost")}>{L("Înainte", "Next")} →</Link>}
+            </nav>
           )}
 
           <div className="mt-6 rounded-2xl bg-gold-50 px-5 py-4 text-gold-800">
@@ -200,7 +244,7 @@ export default async function Page({ searchParams }: PageProps<"/anunturi">) {
           </div>
         </div>
 
-        <aside aria-label={L("Hartă", "Map")} className="sticky top-4 flex-[1_1_360px]">
+        <aside aria-label={L("Hartă (aceleași anunțuri ca în listă)", "Map (same listings as the list)")} className="sticky top-4 flex-[1_1_360px] max-md:static">
           <div className="relative h-[620px] overflow-hidden rounded-[20px] bg-ink-100">
             <ListingsMap pins={pins} center={mapCenter} zoom={county ? 11 : 7} />
           </div>

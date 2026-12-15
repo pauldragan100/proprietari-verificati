@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
@@ -20,6 +22,28 @@ import { ListingCard, PLACEHOLDER_PHOTO } from "@/components/listing-card";
 import { searchListings } from "@/lib/listings";
 import { reportListing } from "@/app/actions/reports";
 import { startConversation } from "@/app/actions/messages";
+
+/** Titlu, descriere, imagine Open Graph și URL canonic pentru fiecare anunț (PV-30). */
+export async function generateMetadata({ params }: PageProps<"/anunturi/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/.test(id)) return {};
+  const [l] = await sql<{ title: string; description: string; priceEur: number; mode: ListingMode; county: string; locality: string | null; sector: string | null; status: string; ownerStatus: string; coverId: string | null }[]>`
+    select l.title, l.description, l.price_eur, l.mode, p.county, p.locality, p.sector, l.status, u.status as owner_status,
+           (select ph.id from listing_photos ph where ph.listing_id = l.id order by position limit 1) as cover_id
+    from listings l join properties p on p.id = l.property_id join users u on u.id = l.owner_id where l.id = ${id}`;
+  if (!l || l.status !== "published" || l.ownerStatus !== "active") return { robots: { index: false } };
+  const locale = await getLocale();
+  const title = `${l.title} · ${formatPrice(l.priceEur, l.mode, locale)}`;
+  const description = `${placeText(l, locale)} · ${l.description.replace(/\s+/g, " ").slice(0, 150)}`;
+  const images = l.coverId ? [{ url: `${SITE_URL}/api/foto/${l.coverId}?m=1`, width: 800, height: 600 }] : undefined;
+  return {
+    title,
+    description,
+    alternates: { canonical: `/anunturi/${id}` },
+    openGraph: { type: "website", url: `${SITE_URL}/anunturi/${id}`, title, description, images, siteName: SITE_NAME },
+    twitter: { card: images ? "summary_large_image" : "summary", title, description },
+  };
+}
 
 type Detail = {
   id: string;
@@ -59,6 +83,8 @@ export default async function Page({ params, searchParams }: PageProps<"/anuntur
   // Anunțurile unui cont suspendat sau închis nu mai sunt publice (PV-22).
   if ((l.status !== "published" || l.ownerStatus !== "active") && !isOwner && user?.role !== "admin") notFound();
   const photos = await sql<{ id: string }[]>`select id from listing_photos where listing_id = ${id} order by position`;
+  const priceHistory = await sql<{ priceEur: number; changedAt: Date }[]>`
+    select price_eur, changed_at from listing_price_history where listing_id = ${id} order by changed_at`;
   const [conv] = user && !isOwner
     ? await sql<{ id: string }[]>`select id from conversations where listing_id = ${id} and buyer_id = ${user.id}`
     : [];
@@ -130,11 +156,35 @@ export default async function Page({ params, searchParams }: PageProps<"/anuntur
             <VerifiedBadge label={L("0% comision", "0% commission")} />
           </div>
           <h1 className="mb-1.5 mt-3.5 text-[32px] font-extrabold leading-tight tracking-[-0.01em]">{l.title}</h1>
+          {l.status === "published" && (
+            <script
+              type="application/ld+json"
+              // Date structurate pentru motoarele de căutare (PV-30); fără adresa exactă.
+              dangerouslySetInnerHTML={{
+                __html: JSON.stringify({
+                  "@context": "https://schema.org",
+                  "@type": "RealEstateListing",
+                  name: l.title,
+                  url: `${SITE_URL}/anunturi/${l.id}`,
+                  datePosted: l.publishedAt ? new Date(l.publishedAt).toISOString() : undefined,
+                  image: photos.slice(0, 5).map((p) => `${SITE_URL}/api/foto/${p.id}`),
+                  offers: { "@type": "Offer", price: l.priceEur, priceCurrency: "EUR", businessFunction: l.mode === "inchiriere" ? "http://purl.org/goodrelations/v1#LeaseOut" : "http://purl.org/goodrelations/v1#Sell" },
+                  contentLocation: { "@type": "Place", address: { "@type": "PostalAddress", addressLocality: l.locality ?? l.sector ?? l.county, addressRegion: l.county, addressCountry: "RO" } },
+                }).replace(/</g, "\\u003c"),
+              }}
+            />
+          )}
           <p className="text-ink-600">{kindLabel} {l.mode === "inchiriere" ? L("de închiriat", "for rent") : L("de vânzare", "for sale")} · {where}</p>
           <div className="mt-3.5 flex flex-wrap items-baseline gap-3">
             <span className="text-4xl font-extrabold">{formatPrice(l.priceEur, l.mode, locale)}</span>
             {area > 0 && l.mode === "vanzare" && <span className="font-semibold text-ink-600">{formatEur(Math.round(l.priceEur / area), locale)}/m²</span>}
           </div>
+          {priceHistory.length > 1 && (
+            <p className="mt-1 text-sm text-ink-600">
+              {L("Istoric preț", "Price history")}:{" "}
+              {priceHistory.map((h) => `${formatPrice(h.priceEur, l.mode, locale)} (${new Date(h.changedAt).toLocaleDateString(locale === "ro" ? "ro-RO" : "en-GB", { timeZone: "Europe/Bucharest" })})`).join(" → ")}
+            </p>
+          )}
           <dl className="my-6 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
             {[
               [L("Suprafață utilă", "Floor area"), `${area} m²`],

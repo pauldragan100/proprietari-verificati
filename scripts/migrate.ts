@@ -3,6 +3,8 @@ import postgres from "postgres";
 import bcrypt from "bcryptjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { processPhoto } from "../src/lib/photos";
+import { stripImageMetadata } from "../src/lib/image-meta";
 
 async function main() {
   const url = process.env.DATABASE_URL;
@@ -23,6 +25,7 @@ async function main() {
     }
     console.log("migrații la zi");
     await resetAdminPassword(sql);
+    await processOldPhotos(sql);
   } finally {
     await sql.end();
   }
@@ -54,6 +57,24 @@ async function resetAdminPassword(sql: postgres.Sql) {
   const rows = await sql`update users set password_hash = ${hash}, status = 'active' where lower(email) = any(${emails}) returning email`;
   await sql`insert into admin_password_resets_applied (password_hash) values (${hash})`;
   console.log(`parola de administrator resetată pentru ${rows.length} cont(uri); șterge ADMIN_PASSWORD_RESET din Render`);
+}
+
+/** Re-encodează pozele urcate înainte de migrația 010 (fără EXIF, variantă mică, dHash). Câte 200 la fiecare pornire. */
+async function processOldPhotos(sql: postgres.Sql) {
+  const rows = await sql<{ id: string; data: Buffer; mime: string }[]>`select id, data, mime from listing_photos where processed_at is null limit 200`;
+  let ok = 0;
+  for (const r of rows) {
+    try {
+      const p = await processPhoto(r.data);
+      await sql`update listing_photos set data = ${p.data}, thumb = ${p.thumb}, mime = ${p.mime}, dhash = ${p.dhash}::bit(64), processed_at = now() where id = ${r.id}`;
+      ok++;
+    } catch (e) {
+      console.warn(`poza ${r.id} nu a putut fi procesată`, e);
+      // Măcar fără metadate, ca să poată fi servită direct.
+      await sql`update listing_photos set data = ${stripImageMetadata(r.data, r.mime)}, processed_at = now() where id = ${r.id}`;
+    }
+  }
+  if (rows.length) console.log(`poze re-encodate: ${ok}/${rows.length}`);
 }
 
 main().catch((e) => {
