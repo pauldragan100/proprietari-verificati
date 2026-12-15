@@ -258,3 +258,80 @@ export function isPrivateIp(ip: string): boolean {
   const x = ip.toLowerCase();
   return x === "::" || x === "::1" || /^f[cd]/.test(x) || /^fe[89ab]/.test(x) || /^ff/.test(x) || x.startsWith("64:ff9b") || x.startsWith("2001:db8");
 }
+
+/* ---------- Text lipit de echipă (copiat din anunțul proprietarului) ---------- */
+
+export type PastedListing = Omit<ImportedListing, "photoUrls" | "place"> & {
+  county: string | null;
+  sector: string | null;
+  /** Prețul găsit în altă monedă decât euro (nu îl convertim). */
+  otherCurrencyPrice: string | null;
+  ownerName: string | null;
+  ownerPhone: string | null;
+  notes: string[];
+};
+
+const foldRo = (t: string) =>
+  t.toLowerCase().replace(/[ăâ]/g, "a").replace(/î/g, "i").replace(/[șş]/g, "s").replace(/[țţ]/g, "t");
+
+/** Județul, sectorul și localitatea pomenite în text („Sector 1”, „Cluj-Napoca”, „jud. Iași”). */
+export function placeFromText(text: string, counties: { name: string; seat: string }[]): { county: string | null; sector: string | null; locality: string | null } {
+  const t = foldRo(text);
+  const sec = t.match(/\bsector(?:ul)?\s*([1-6])\b/);
+  if (sec) return { county: "București", sector: `Sector ${sec[1]}`, locality: "București" };
+  if (/\bbucuresti\b/.test(t)) return { county: "București", sector: null, locality: "București" };
+  const has = (w: string) => new RegExp(`(^|[^a-z])${foldRo(w).replace(/[-\s]+/g, "[-\\s]+")}($|[^a-z])`).test(t);
+  // Întâi reședințele (mai precise), apoi „jud. X” sau numele județului.
+  for (const c of counties) if (c.name !== "București" && c.seat !== c.name && has(c.seat)) return { county: c.name, sector: null, locality: c.seat };
+  for (const c of counties) if (c.name !== "București" && (new RegExp(`jud(?:etul|\\.)?\\s*${foldRo(c.name)}`).test(t) || has(c.name)))
+    return { county: c.name, sector: null, locality: c.seat === c.name ? c.seat : null };
+  return { county: null, sector: null, locality: null };
+}
+
+/** Telefonul de mobil din text, normalizat 07xxxxxxxx. */
+export function phoneFromText(text: string): string | null {
+  const m = text.match(/(?:\+?40|0)[\s.-]?7(?:[\s.-]?\d){8}/);
+  if (!m) return null;
+  const d = m[0].replace(/\D/g, "").replace(/^40/, "0");
+  return /^07\d{8}$/.test(d) ? d : null;
+}
+
+/**
+ * Citire fără AI a textului lipit: primul rând ca titlu, restul ca descriere, plus preț, camere, suprafață,
+ * etaj, an, zonă și telefon găsite cu reguli simple. E rezerva când nu e setată cheia ANTHROPIC_API_KEY.
+ */
+export function parsePastedText(raw: string, counties: { name: string; seat: string }[]): PastedListing {
+  const text = raw.replace(/\r/g, "").replace(/[ \t ]+/g, " ").trim();
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const title = lines.find((l) => l.length >= 10 && l.length <= 120 && !/^(acas[aă]|anun[tț]uri|imobiliare|meniu|home)\b/i.test(l)) ?? null;
+  // Descrierea: textul fără rândul folosit ca titlu.
+  const rest = title ? lines.filter((l) => l !== title).join("\n") : text;
+  const description = rest.length >= 80 ? rest.slice(0, 5000) : null;
+  const specs = specsFromText(text);
+  const eur = priceFromText(text);
+  const ron = eur ? null : text.match(/(\d{1,3}(?:[.\s]\d{3})+|\d{3,7})\s*(?:lei|ron)\b/i)?.[0] ?? null;
+  const t = text.toLowerCase();
+  const mode: ListingMode | null = /[îi]nchiri|chiri[ea]|de [îi]nchiriat/.test(t) ? "inchiriere" : /v[aâ]nzare|v[aâ]nd\b|de v[aâ]nzare/.test(t) ? "vanzare" : null;
+  const kind = /\b(cas[aă]|vil[aă])(?![a-zăâîșț])/.test(t) ? "casa" : /apartament|garsonier/.test(t) ? "apartament" : null;
+  const place = placeFromText(text, counties);
+  const notes = ["citit fără AI: verifică fiecare câmp"];
+  if (ron) notes.push(`preț găsit în lei (${ron}), necompletat`);
+  return {
+    title: title ? title.slice(0, 100) : null,
+    description,
+    priceEur: eur,
+    mode,
+    rooms: specs.rooms,
+    areaM2: specs.areaM2,
+    floor: specs.floor,
+    yearBuilt: specs.yearBuilt,
+    kind,
+    locality: place.locality,
+    county: place.county,
+    sector: place.sector,
+    otherCurrencyPrice: ron,
+    ownerName: null,
+    ownerPhone: phoneFromText(text),
+    notes,
+  };
+}
