@@ -23,6 +23,7 @@ import { startConversation } from "@/app/actions/messages";
 
 type Detail = {
   id: string;
+  ownerStatus: string;
   ownerId: string;
   title: string;
   mode: ListingMode;
@@ -50,12 +51,13 @@ export default async function Page({ params, searchParams }: PageProps<"/anuntur
   const L = makeL(locale);
   const [l] = await sql<Detail[]>`
     select l.id, l.owner_id, l.title, l.mode, l.description, l.price_eur, l.rooms, l.area_m2, l.floor, l.year_built,
-           l.status, p.county, p.locality, p.sector, p.kind, split_part(u.full_name, ' ', 1) as owner_first_name, l.published_at
+           l.status, p.county, p.locality, p.sector, p.kind, split_part(u.full_name, ' ', 1) as owner_first_name, l.published_at, u.status as owner_status
     from listings l join properties p on p.id = l.property_id join users u on u.id = l.owner_id
     where l.id = ${id}`;
   if (!l) notFound();
   const isOwner = user?.id === l.ownerId;
-  if (l.status !== "published" && !isOwner && user?.role !== "admin") notFound();
+  // Anunțurile unui cont suspendat sau închis nu mai sunt publice (PV-22).
+  if ((l.status !== "published" || l.ownerStatus !== "active") && !isOwner && user?.role !== "admin") notFound();
   const photos = await sql<{ id: string }[]>`select id from listing_photos where listing_id = ${id} order by position`;
   const [conv] = user && !isOwner
     ? await sql<{ id: string }[]>`select id from conversations where listing_id = ${id} and buyer_id = ${user.id}`
@@ -123,8 +125,8 @@ export default async function Page({ params, searchParams }: PageProps<"/anuntur
           )}
 
           <div className="mt-6 flex flex-wrap gap-2">
-            <VerifiedBadge label={L("Identitate verificată", "ID verified")} />
-            <VerifiedBadge label={L("Extras CF verificat", "Land register checked")} />
+            <Link href="/cum-verificam" className="no-underline"><VerifiedBadge label={L("Identitate confirmată de echipă", "ID confirmed by our team")} /></Link>
+            <Link href="/cum-verificam" className="no-underline"><VerifiedBadge label={L("Extras CF verificat", "Land register checked")} /></Link>
             <VerifiedBadge label={L("0% comision", "0% commission")} />
           </div>
           <h1 className="mb-1.5 mt-3.5 text-[32px] font-extrabold leading-tight tracking-[-0.01em]">{l.title}</h1>

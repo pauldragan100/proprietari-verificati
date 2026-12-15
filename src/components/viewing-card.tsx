@@ -63,6 +63,10 @@ export function ViewingCard({
           {!showAddress && v.status === "pending" && (
             <p className="text-xs text-ink-500">{L("Adresa exactă apare după confirmare.", "The exact address appears once confirmed.")}</p>
           )}
+          {!showAddress && isOh && v.status === "confirmed" && (
+            <p className="text-xs text-ink-500">{L("Adresa exactă și indicațiile apar cu o zi înainte.", "The exact address and directions appear one day before.")}</p>
+          )}
+          {showAddress && v.openHouseNote && <p className="text-sm text-ink-700">{L("Indicații", "Directions")}: {v.openHouseNote}</p>}
           {v.note && <p className="text-sm text-ink-700">„{v.note}”</p>}
           {v.cancelReason && v.status !== "confirmed" && v.status !== "pending" && (
             <p className="text-sm text-ink-600">{L("Motiv", "Reason")}: {v.cancelReason}</p>

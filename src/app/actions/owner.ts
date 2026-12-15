@@ -7,14 +7,15 @@ import { sql } from "@/lib/db";
 import { audit, requireUser } from "@/lib/auth";
 import { after } from "next/server";
 import { runOwnershipCheck } from "@/lib/checks";
-import { agencySignals, MAX_ACTIVE_LISTINGS, PRICE_LIMITS } from "@/lib/text";
+import { MAX_ACTIVE_LISTINGS, PRICE_LIMITS } from "@/lib/text";
+import { reviewReason, textFlags } from "@/lib/listing-review";
 import { BUCURESTI, isCounty, isSector } from "@/lib/ro-geo";
 import { getL } from "@/lib/locale";
 import type { Translate } from "@/lib/i18n";
 import { notifyAlerts } from "@/lib/alerts";
 import { canPublishFor, cfKey, latestIdentity } from "@/lib/owner";
 import { stripImageMetadata } from "@/lib/image-meta";
-import { fileToBuffer, imageMime, isPdf, MAX_PDF_BYTES, MAX_PHOTO_BYTES, MAX_PHOTOS, sha256 } from "@/lib/files";
+import { fileToBuffer, imageMime, isPdf, pdfActiveContent, MAX_PDF_BYTES, MAX_PHOTO_BYTES, MAX_PHOTOS, sha256 } from "@/lib/files";
 import type { FormState } from "@/components/form";
 
 /* ---------- Identitate (etapa 1: confirmare manuală; etapa 2: Veriff) ---------- */
@@ -22,16 +23,17 @@ import type { FormState } from "@/components/form";
 export async function submitIdentity(_: FormState, data: FormData): Promise<FormState> {
   const user = await requireUser(["owner", "admin"]);
   const L = await getL();
-  const name = String(data.get("idName") ?? "").trim();
+  const name = String(data.get("idName") ?? "").trim().slice(0, 120);
+  const callPref = String(data.get("callPref") ?? "").trim().slice(0, 200) || null;
   if (name.length < 3) return { error: L("Scrie numele exact ca în buletin.", "Write your name exactly as on your ID.") };
   if (data.get("consent") !== "on") return { error: L("Avem nevoie de acordul tău pentru verificarea identității.", "We need your consent to verify your identity.") };
   const current = await latestIdentity(user.id);
   if (current?.status === "approved") return { ok: L("Identitatea ta e deja verificată.", "Your identity is already verified.") };
   if (current?.status === "pending") {
-    await sql`update identity_checks set verified_name = ${name} where id = ${current.id}`;
+    await sql`update identity_checks set verified_name = ${name}, call_pref = ${callPref} where id = ${current.id}`;
   } else {
-    await sql`insert into identity_checks (user_id, provider, status, verified_name)
-              values (${user.id}, 'manual', 'pending', ${name})`;
+    await sql`insert into identity_checks (user_id, provider, status, verified_name, call_pref)
+              values (${user.id}, 'manual', 'pending', ${name}, ${callPref})`;
   }
   await audit(user.id, "identitate.trimisa", user.id);
   revalidatePath("/proprietar");
@@ -77,6 +79,8 @@ export async function submitProperty(_: FormState, data: FormData): Promise<Form
   if (!pdf) return { error: L("Încarcă extrasul de carte funciară (PDF din MyEterra).", "Upload the land register extract (PDF from MyEterra).") };
   if (pdf.length > MAX_PDF_BYTES) return { error: L("Fișierul e prea mare (maxim 10 MB).", "The file is too large (10 MB max).") };
   if (!isPdf(pdf)) return { error: L("Extrasul trebuie să fie fișierul PDF descărcat din MyEterra.", "The extract must be the PDF downloaded from MyEterra.") };
+  if (pdfActiveContent(pdf).length)
+    return { error: L("PDF-ul conține elemente active (scripturi sau fișiere atașate). Încarcă fișierul original din MyEterra.", "The PDF contains active content (scripts or attachments). Upload the original file from MyEterra.") };
   const file = data.get("extract") as File;
 
   // Aceeași locuință de două ori la același cont înseamnă anunțuri duplicate (PV-06).
@@ -145,14 +149,8 @@ export async function createListing(_: FormState, data: FormData): Promise<FormS
   const allowed = await canPublishFor(user.id, l.propertyId);
   if (!allowed.ok) return { error: allowed.why === "identity" ? L("Identitatea ta nu e încă verificată.", "Your identity is not verified yet.") : L("Proprietatea nu e încă verificată.", "The property is not verified yet.") };
 
-  const signals = agencySignals(`${l.title}\n${l.description}`);
-  if (signals.length)
-    return {
-      error: L(
-        `Anunțul conține formulări de agenție (${signals.join(", ")}). Pe platformă nu se percep comisioane și nu publică agenții.`,
-        `The listing contains agency wording (${signals.join(", ")}). No commission is charged here and agents may not publish.`,
-      ),
-    };
+  // Formulările suspecte nu mai blochează: anunțul ajunge la un om înainte de publicare (PV-25, PV-09).
+  const textSignals = textFlags(l.title, l.description);
 
   const photos: { buf: Buffer; mime: string }[] = [];
   for (const f of data.getAll("photos")) {
@@ -172,7 +170,7 @@ export async function createListing(_: FormState, data: FormData): Promise<FormS
   const [dup] = await sql`
     select 1 from listing_photos ph join listings li on li.id = ph.listing_id
     where ph.sha256 = any(${hashes}) and li.owner_id <> ${user.id} limit 1`;
-  const flags = dup ? ["poze identice cu alt cont"] : [];
+  const flags = [...textSignals, ...(dup ? ["poze identice cu alt cont"] : [])];
 
   const id = await sql.begin(async (tx) => {
     const [row] = await tx<{ id: string }[]>`
@@ -201,12 +199,23 @@ export async function setListingStatus(data: FormData) {
     select property_id, flags, published_at from listings where id = ${id} and owner_id = ${user.id}`;
   if (!l) return;
   if (status === "published") {
-    if (!(await canPublishFor(user.id, l.propertyId)).ok) return;
+    if (!(await canPublishFor(user.id, l.propertyId)).ok) redirect("/proprietar?eroare=verificare");
     const [{ active }] = await sql<{ active: number }[]>`
-      select count(*)::int as active from listings where owner_id = ${user.id} and status = 'published' and id <> ${id}`;
-    if (active >= MAX_ACTIVE_LISTINGS) return;
-    // Anunțurile semnalate (ex. poze duplicate) așteaptă un om înainte de publicare.
-    if (l.flags.length > 0) return;
+      select count(*)::int as active from listings where owner_id = ${user.id} and status in ('published', 'pending_review') and id <> ${id}`;
+    if (active >= MAX_ACTIVE_LISTINGS) redirect("/proprietar?eroare=limita");
+    // Un singur anunț activ pe aceeași locuință și același mod (PV-06).
+    const [twin] = await sql`
+      select 1 from listings where property_id = ${l.propertyId} and mode = (select mode from listings where id = ${id})
+        and status in ('published', 'pending_review') and id <> ${id}`;
+    if (twin) redirect("/proprietar?eroare=dublura");
+    // Primul anunț al contului, anunțurile semnalate și prețurile anormale așteaptă aprobarea unui om (PV-09).
+    const why = await reviewReason(id, user.id);
+    if (why) {
+      await sql`update listings set status = 'pending_review', review_reason = ${why}, updated_at = now() where id = ${id} and owner_id = ${user.id}`;
+      await audit(user.id, "anunt.trimis_la_aprobare", id, { motiv: why });
+      revalidatePath("/proprietar");
+      return;
+    }
   }
   await sql`
     update listings set status = ${status}, updated_at = now(),

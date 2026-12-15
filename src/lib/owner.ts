@@ -79,6 +79,8 @@ export type OwnershipConflicts = {
   sameCf: { fullName: string; email: string; status: string | null }[];
   /** Câte cazuri ale altor conturi au folosit exact același PDF. */
   sameDocument: number;
+  /** Apariții ale aceluiași CF sau PDF la conturi deja șterse (doar amprente, fără nume). */
+  deletedAccounts: number;
 };
 
 /**
@@ -89,8 +91,8 @@ export async function ownershipConflicts(checkId: string): Promise<OwnershipConf
   const [c] = await sql<{ userId: string; cfNumber: string; county: string; documentSha256: string | null }[]>`
     select oc.user_id, p.cf_number, p.county, oc.document_sha256
     from ownership_checks oc join properties p on p.id = oc.property_id where oc.id = ${checkId}`;
-  if (!c) return { sameCf: [], sameDocument: 0 };
-  const [sameCf, [{ n }]] = await Promise.all([
+  if (!c) return { sameCf: [], sameDocument: 0, deletedAccounts: 0 };
+  const [sameCf, [{ n }], [{ d }]] = await Promise.all([
     sql<{ fullName: string; email: string; status: string | null }[]>`
       select u.full_name, u.email, lc.status
       from properties p join users u on u.id = p.owner_id
@@ -100,8 +102,11 @@ export async function ownershipConflicts(checkId: string): Promise<OwnershipConf
     c.documentSha256
       ? sql<{ n: number }[]>`select count(*)::int as n from ownership_checks where document_sha256 = ${c.documentSha256} and user_id <> ${c.userId}`
       : Promise.resolve([{ n: 0 }]),
+    sql<{ d: number }[]>`
+      select count(*)::int as d from fraud_fingerprints
+      where (cf_key = ${cfKey(c.cfNumber)} and county = ${c.county}) or (document_sha256 is not null and document_sha256 = ${c.documentSha256})`,
   ]);
-  return { sameCf: [...sameCf], sameDocument: n };
+  return { sameCf: [...sameCf], sameDocument: n, deletedAccounts: d };
 }
 
-export const hasConflicts = (c: OwnershipConflicts) => c.sameCf.length > 0 || c.sameDocument > 0;
+export const hasConflicts = (c: OwnershipConflicts) => c.sameCf.length > 0 || c.sameDocument > 0 || c.deletedAccounts > 0;

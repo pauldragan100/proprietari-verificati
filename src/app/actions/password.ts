@@ -4,8 +4,9 @@ import bcrypt from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { audit, requireUser } from "@/lib/auth";
-import { getSession } from "@/lib/session";
+import { audit, requireUser, revokeSessions, startSession } from "@/lib/auth";
+import { clientIp, hit, limited } from "@/lib/rate-limit";
+import { passwordProblem } from "@/lib/password-policy";
 import { sendEmail, emailConfigured } from "@/lib/email";
 import { getL } from "@/lib/locale";
 import { makeL, type Locale } from "@/lib/i18n";
@@ -32,6 +33,9 @@ export async function requestPasswordReset(_: FormState, data: FormData): Promis
       "If an account exists for this address, we have sent a reset link. Check your spam folder too.",
     ),
   };
+  const ip = await clientIp();
+  if (await limited("reset", [{ key: `ip:${ip}`, limit: 10 }], 60)) return done;
+  await hit("reset", [`ip:${ip}`]);
   const [u] = await sql<{ id: string; fullName: string; locale: Locale; status: string }[]>`
     select id, full_name, locale, status from users where email = ${email}`;
   if (!u || u.status !== "active") return done;
@@ -64,17 +68,21 @@ export async function resetPassword(_: FormState, data: FormData): Promise<FormS
   const L = await getL();
   const token = String(data.get("token") ?? "");
   const pw = String(data.get("password") ?? "");
-  if (pw.length < 10) return { error: L("Parola trebuie să aibă minim 10 caractere.", "The password needs at least 10 characters.") };
+  const pwErr = await passwordProblem(pw, L);
+  if (pwErr) return { error: pwErr };
   const [r] = await sql<{ userId: string }[]>`
     update password_resets set used_at = now()
     where token_hash = ${hashToken(token)} and used_at is null and expires_at > now()
     returning user_id`;
   if (!r) return { error: L("Linkul a expirat sau a fost deja folosit. Cere unul nou.", "This link has expired or was already used. Ask for a new one.") };
   await sql`update users set password_hash = ${await bcrypt.hash(pw, 12)} where id = ${r.userId}`;
+  // Parola nouă scoate contul de pe toate celelalte dispozitive (PV-07). Linkul vine pe e-mail, deci adresa e confirmată.
+  await sql`update users set email_verified_at = coalesce(email_verified_at, now()) where id = ${r.userId}`;
+  await revokeSessions(r.userId);
   await audit(r.userId, "parola.resetata", r.userId);
-  const session = await getSession();
-  session.userId = r.userId;
-  await session.save();
+  const [{ totp }] = await sql<{ totp: boolean }[]>`select totp_enabled_at is not null as totp from users where id = ${r.userId}`;
+  if (totp) redirect("/cont/autentificare");
+  await startSession(r.userId);
   redirect("/");
 }
 
@@ -84,11 +92,18 @@ export async function changePassword(_: FormState, data: FormData): Promise<Form
   const L = await getL();
   const current = String(data.get("current") ?? "");
   const pw = String(data.get("password") ?? "");
-  if (pw.length < 10) return { error: L("Parola nouă trebuie să aibă minim 10 caractere.", "The new password needs at least 10 characters.") };
+  if (await limited("change-pw", [{ key: `user:${user.id}`, limit: 5 }])) return { error: L("Prea multe încercări. Așteaptă 15 minute.", "Too many attempts. Wait 15 minutes.") };
+  const pwErr = await passwordProblem(pw, L, [user.email.split("@")[0], ...user.fullName.split(/\s+/)]);
+  if (pwErr) return { error: pwErr };
   const [u] = await sql<{ passwordHash: string }[]>`select password_hash from users where id = ${user.id}`;
-  if (!u || !(await bcrypt.compare(current, u.passwordHash)))
+  if (!u || !(await bcrypt.compare(current, u.passwordHash))) {
+    await hit("change-pw", [`user:${user.id}`]);
     return { error: L("Parola actuală nu e corectă.", "Your current password is not correct.") };
+  }
   await sql`update users set password_hash = ${await bcrypt.hash(pw, 12)} where id = ${user.id}`;
+  // Celelalte dispozitive ies din cont; sesiunea curentă rămâne (PV-07).
+  await revokeSessions(user.id);
+  await startSession(user.id);
   await audit(user.id, "parola.schimbata", user.id);
   return { ok: L("Parola a fost schimbată.", "Your password has been changed.") };
 }

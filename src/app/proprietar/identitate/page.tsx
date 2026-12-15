@@ -20,8 +20,8 @@ export default async function Page() {
       aside={
         <div className="rounded-2xl bg-gold-50 px-5 py-4 text-sm leading-relaxed text-gold-800">
           {L(
-            "În curând verificarea se face automat, cu poza buletinului și un selfie video, printr-un furnizor specializat (datele rămân la el; noi primim doar rezultatul). Până atunci, un coleg confirmă manual numele tău.",
-            "Soon the check will be automatic, with a photo of your ID and a video selfie, through a specialist provider (your data stays with them; we only get the result). Until then, a colleague confirms your name manually.",
+            "Un coleg te sună pe video (WhatsApp sau Google Meet) și îți vede actul de identitate în mână, plus o factură de utilități pe numele tău pentru locuință. Nu facem capturi și nu notăm CNP-ul sau seria. Durează 3–5 minute.",
+            "A colleague calls you on video (WhatsApp or Google Meet) and sees your ID in your hand, plus a utility bill in your name for the home. We take no screenshots and do not note your ID number. It takes 3–5 minutes.",
           )}
         </div>
       }
@@ -36,6 +36,9 @@ export default async function Page() {
       <ActionForm action={submitIdentity}>
         <Field label={L("Numele exact ca în buletin", "Your name exactly as on your ID")} hint={L("Cu toate prenumele, în ordinea din act.", "With all first names, in the order on the document.")}>
           <input name="idName" defaultValue={user.fullName} required className={inputCls} />
+        </Field>
+        <Field label={L("Când te putem suna pentru apelul video?", "When can we call you for the video call?")} hint={L("Ex. „în zilele lucrătoare după 18:00”. Te sunăm la numărul din cont.", "E.g. “weekdays after 6 pm”. We call the number on your account.")}>
+          <input name="callPref" maxLength={200} required className={inputCls} />
         </Field>
         <label className="flex items-start gap-2 text-sm text-ink-700">
           <input type="checkbox" name="consent" className="mt-1 accent-navy-700" />

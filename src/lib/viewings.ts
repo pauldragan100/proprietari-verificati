@@ -215,6 +215,7 @@ export type ViewingRow = {
   routeId: string | null;
   openHouseId: string | null;
   note: string | null;
+  openHouseNote: string | null;
   cancelReason: string | null;
   cancelledBy: string | null;
   otherName: string;
@@ -232,7 +233,7 @@ export type ViewingRow = {
 
 const viewingSelect = (userCol: "visitor_id" | "owner_id", userId: string, past: boolean) => sql<ViewingRow[]>`
   select v.id, v.listing_id, l.title as listing_title, v.kind, v.status, v.starts_at, v.ends_at, v.route_id, v.open_house_id,
-         v.note, v.cancel_reason, v.cancelled_by,
+         v.note, (select oh.note from open_houses oh where oh.id = v.open_house_id) as open_house_note, v.cancel_reason, v.cancelled_by,
          split_part(${userCol === "visitor_id" ? sql`o.full_name` : sql`vis.full_name`}, ' ', 1) as other_name,
          (select c.id from conversations c where c.listing_id = v.listing_id and c.buyer_id = v.visitor_id) as conversation_id,
          p.address, p.county, p.locality, p.sector, p.id as property_id, p.lat, p.lng, p.geocode_status,

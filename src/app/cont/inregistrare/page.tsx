@@ -53,7 +53,7 @@ export default async function Page({ searchParams }: PageProps<"/cont/inregistra
           <Field label="E-mail">
             <input name="email" type="email" required autoComplete="email" className={inputCls} />
           </Field>
-          <Field label={L("Telefon mobil", "Mobile phone")} hint={L("Îl confirmăm prin SMS. Nu e afișat public.", "We confirm it by SMS. It is never shown publicly.")}>
+          <Field label={L("Telefon mobil", "Mobile phone")} hint={L("Nu e afișat public. Un număr poate avea un singur cont.", "It is never shown publicly. One number can have only one account.")}>
             <input name="phone" type="tel" required placeholder="07xxxxxxxx" autoComplete="tel" className={inputCls} />
           </Field>
           <Field label={L("Parolă", "Password")} hint={L("Minim 10 caractere.", "At least 10 characters.")}>
