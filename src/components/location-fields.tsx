@@ -37,10 +37,11 @@ export function LocationFilter({ county, sector }: { county?: string; sector?: s
 }
 
 /** Județ + localitate (sau sector în București) în formularul de locuință. */
-export function LocationFormFields() {
+export function LocationFormFields({ county, sector, locality }: { county?: string | null; sector?: string | null; locality?: string | null } = {}) {
   const L = useL();
   const locale = useLocale();
-  const [c, setC] = useState(BUCURESTI);
+  const initial = county || BUCURESTI;
+  const [c, setC] = useState(initial);
   const seat = COUNTIES.find((x) => x.name === c)?.seat;
   const lbl = "text-[13px] font-bold text-ink-600";
   return (
@@ -56,7 +57,7 @@ export function LocationFormFields() {
       {c === BUCURESTI ? (
         <label className="block space-y-1.5">
           <span className={lbl}>{L("Sector", "Sector")}</span>
-          <select name="sector" className={inputCls} defaultValue="">
+          <select name="sector" className={inputCls} defaultValue={sector ?? ""}>
             <option value="" disabled>{L("Alege", "Choose")}</option>
             {BUCHAREST_SECTORS.map((s) => <option key={s}>{s}</option>)}
           </select>
@@ -68,7 +69,7 @@ export function LocationFormFields() {
             key={c}
             name="locality"
             required
-            defaultValue={seat}
+            defaultValue={c === initial && locality ? locality : seat}
             className={inputCls}
             placeholder={seat ? `${L("ex.", "e.g.")} ${seat}` : undefined}
           />

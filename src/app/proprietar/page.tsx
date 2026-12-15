@@ -33,7 +33,7 @@ function Step({ n, title, done, children }: { n: number; title: string; done: bo
 }
 
 export default async function Page({ searchParams }: PageProps<"/proprietar">) {
-  const { trimis, eroare } = await searchParams;
+  const { trimis, eroare, preluat } = await searchParams;
   const user = await requireUser(["owner", "admin"]);
   const [identity, properties, listings] = await Promise.all([
     latestIdentity(user.id),
@@ -64,6 +64,14 @@ export default async function Page({ searchParams }: PageProps<"/proprietar">) {
         </p>
       )}
 
+      {preluat === "1" && (
+        <p role="status" className="rounded-xl border border-gold-200 bg-gold-50 px-4 py-3 text-sm font-bold text-navy-700">
+          {L(
+            "Anunțul e acum în contul tău. Verificăm extrasul CF și te sunăm pentru confirmarea identității; după aceea anunțul primește insigna „Proprietar verificat”.",
+            "The listing is now in your account. We are checking the land register extract and will call you to confirm your identity; after that the listing gets the “Verified owner” badge.",
+          )}
+        </p>
+      )}
       {trimis === "1" && (
         <div className="rounded-[20px] border border-gold-200 bg-gold-50 p-7 text-center">
           <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-gold-100 text-navy-700">

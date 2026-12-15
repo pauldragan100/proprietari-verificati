@@ -48,6 +48,10 @@ export default async function Page({ searchParams }: PageProps<"/admin">) {
     <div className="space-y-8">
       <h1 className="text-[28px] font-extrabold tracking-[-0.01em]">Revizuire umană</h1>
       <p className="text-sm text-ink-600">Țintă: răspuns sub 24 de ore. AI-ul nu respinge singur cazurile neclare; decizia e aici.</p>
+      <p className="text-sm">
+        <Link href="/admin/pentru-proprietar" className="font-bold underline">Adaugă anunț pentru un proprietar</Link>{" "}
+        <span className="text-ink-600">(proprietari care au fost de acord la telefon; poți porni de la linkul anunțului lor)</span>
+      </p>
       <form action="/admin/utilizatori" className="flex max-w-md gap-2">
         <input name="q" aria-label="Caută utilizator" placeholder="Caută utilizator (nume, e-mail, telefon)" className="min-h-11 flex-1 rounded-xl border border-ink-300 px-3 text-sm" />
         <button className="rounded-xl bg-navy-700 px-4 text-sm font-bold text-white">Caută</button>

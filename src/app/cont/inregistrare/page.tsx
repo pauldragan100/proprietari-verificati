@@ -9,7 +9,9 @@ export function generateMetadata() {
 }
 
 export default async function Page({ searchParams }: PageProps<"/cont/inregistrare">) {
-  const { rol } = await searchParams;
+  const { rol, next } = await searchParams;
+  const nextPath = typeof next === "string" ? next : "";
+  const keep = nextPath ? `&next=${encodeURIComponent(nextPath)}` : "";
   const role = rol === "buyer" ? "buyer" : "owner";
   const L = await getL();
   return (
@@ -31,13 +33,13 @@ export default async function Page({ searchParams }: PageProps<"/cont/inregistra
         </p>
         <div className="flex gap-2 text-sm">
           <Link
-            href="?rol=owner"
+            href={`?rol=owner${keep}`}
             className={`rounded-full px-4 py-2 font-semibold no-underline ${role === "owner" ? "bg-navy-700 text-white" : "bg-ink-100 text-ink-700"}`}
           >
             {L("Sunt proprietar", "I am an owner")}
           </Link>
           <Link
-            href="?rol=buyer"
+            href={`?rol=buyer${keep}`}
             className={`rounded-full px-4 py-2 font-semibold no-underline ${role === "buyer" ? "bg-navy-700 text-white" : "bg-ink-100 text-ink-700"}`}
           >
             {L("Caut o locuință", "I am looking for a home")}
@@ -47,6 +49,7 @@ export default async function Page({ searchParams }: PageProps<"/cont/inregistra
       <Card>
         <ActionForm action={register}>
           <input type="hidden" name="role" value={role} />
+          <input type="hidden" name="next" value={nextPath} />
           <Field label={L("Nume complet", "Full name")} hint={role === "owner" ? L("Exact ca în buletin.", "Exactly as on your ID.") : undefined}>
             <input name="fullName" required autoComplete="name" className={inputCls} />
           </Field>
@@ -74,7 +77,7 @@ export default async function Page({ searchParams }: PageProps<"/cont/inregistra
       </Card>
       <p className="text-sm text-ink-600">
         {L("Ai deja cont?", "Already have an account?")}{" "}
-        <Link href="/cont/autentificare" className="underline">{L("Intră în cont", "Log in")}</Link>
+        <Link href={nextPath ? `/cont/autentificare?next=${encodeURIComponent(nextPath)}` : "/cont/autentificare"} className="underline">{L("Intră în cont", "Log in")}</Link>
       </p>
     </div>
   );

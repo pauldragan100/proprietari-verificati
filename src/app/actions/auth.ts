@@ -79,7 +79,9 @@ export async function register(_: FormState, data: FormData): Promise<FormState>
   await audit(u.id, "cont.creat", u.id, { role: u.role });
   await sendEmailConfirmation(u.id, email, fullName, locale);
   await startSession(u.id);
-  redirect(u.role === "buyer" ? "/anunturi" : u.role === "admin" ? "/cont/2fa" : "/proprietar");
+  // Revenire la pagina de unde a venit (ex. linkul de preluare a unui anunț pregătit de echipă); adminii trec întâi prin 2FA.
+  const back = u.role === "admin" ? "/cont/2fa" : safePath(data.get("next"), u.role === "buyer" ? "/anunturi" : "/proprietar");
+  redirect(back);
 }
 
 const homeFor = (role: string) => (role === "buyer" ? "/anunturi" : role === "admin" ? "/admin" : "/proprietar");

@@ -1,6 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { runReminders } from "@/lib/viewings";
 import { runAccountDeletions, runRetention } from "@/lib/account";
+import { expireStaged } from "@/lib/staged";
+import { stagedExpireDays } from "@/lib/staged-rules";
 
 function authorized(req: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -22,5 +24,7 @@ export async function GET(req: Request) {
   const r = await runReminders();
   const deleted = await runAccountDeletions();
   await runRetention();
-  return Response.json({ ...r, conturiSterse: deleted }, { headers: { "cache-control": "no-store" } });
+  // Anunțuri pregătite de echipă și neconfirmate: închise doar dacă STAGED_EXPIRE_DAYS e setată (decizia lui Seal, 15 dec 2026).
+  const pregatiteInchise = await expireStaged(stagedExpireDays());
+  return Response.json({ ...r, conturiSterse: deleted, pregatiteInchise }, { headers: { "cache-control": "no-store" } });
 }

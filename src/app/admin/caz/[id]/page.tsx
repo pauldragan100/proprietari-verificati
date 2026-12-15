@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CONSENT_METHODS } from "@/lib/staged-rules";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { Badge, Card, inputCls } from "@/components/ui";
@@ -49,6 +51,11 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
   if (!c) notFound();
   const docs = await sql<{ id: string; filename: string; sizeBytes: number }[]>`
     select id, filename, size_bytes from documents where ownership_check_id = ${id}`;
+  // Anunț pregătit de echipă pentru această locuință: acordul dat la telefon, de comparat cu persoana din apel.
+  const [staged] = await sql<{ id: string; ownerName: string | null; consentOn: Date | null; consentMethod: string | null; consentNote: string | null }[]>`
+    select s.id, s.owner_name, s.consent_on, s.consent_method, s.consent_note from staged_listings s
+    join listings l on l.id = s.listing_id join ownership_checks oc on oc.property_id = l.property_id
+    where oc.id = ${id} limit 1`;
   const open = c.status === "submitted" || c.status === "manual_review";
   const conflicts = await ownershipConflicts(c.id);
   const conflict = hasConflicts(conflicts);
@@ -81,6 +88,18 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
             {nameDiffers && <p>Numele declarat „{c.identityName}” nu corespunde numelui contului „{c.fullName}”.</p>}
             <p>Extrasul CF „pentru informare” îl poate cere oricine. Doar extrasul nu dovedește că persoana e proprietarul.</p>
           </div>
+        )}
+
+        {staged && (
+          <Card className="space-y-1 text-sm">
+            <h2 className="font-semibold">Anunț pregătit de echipă</h2>
+            <p>
+              Acord de la <b>{staged.ownerName}</b> {staged.consentMethod ? CONSENT_METHODS[staged.consentMethod as keyof typeof CONSENT_METHODS] : ""}
+              {staged.consentOn && `, pe ${new Date(staged.consentOn).toLocaleDateString("ro-RO", { timeZone: "Europe/Bucharest" })}`}
+              {staged.consentNote && `: „${staged.consentNote}”`}. <Link href={`/admin/pentru-proprietar/${staged.id}`} className="underline">Detalii</Link>
+            </p>
+            <p className="text-ink-600">Verifică că persoana din cont e aceeași cu care ai vorbit și că apare în extras.</p>
+          </Card>
         )}
 
         <Card className="space-y-3 text-sm">
