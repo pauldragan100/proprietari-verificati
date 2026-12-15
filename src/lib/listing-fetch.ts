@@ -6,6 +6,7 @@ import { isPrivateIp, parseListingHtml, type ImportedListing } from "./listing-i
 import { processPhoto, type ProcessedPhoto } from "./photos";
 import { imageMime, MAX_PHOTOS } from "./files";
 import { SITE_URL } from "./site";
+import { robotsAllows } from "./robots";
 
 const UA = `ProprietariVerificati/1.0 (+${SITE_URL}; un singur anunt, la cererea proprietarului)`;
 const MAX_HTML_BYTES = 3 * 1024 * 1024;
@@ -66,15 +67,46 @@ async function safeGet(raw: string, maxBytes: number, accept: string, timeoutMs:
   throw new Error("Prea multe redirecționări.");
 }
 
-export type ImportResult = { data: ImportedListing; photos: { photo: ProcessedPhoto; sourceUrl: string }[]; note: string };
+export type ImportResult = {
+  data: ImportedListing;
+  photos: { photo: ProcessedPhoto; sourceUrl: string }[];
+  note: string;
+  status: "ok" | "partial";
+};
+
+/** Eroare de citire: „blocked” când site-ul refuză (403/429, robots.txt), „error” în rest. */
+export class ImportError extends Error {
+  constructor(message: string, readonly kind: "blocked" | "error") {
+    super(message);
+  }
+}
+
+/** robots.txt al site-ului permite citirea paginii? Dacă robots.txt lipsește sau nu răspunde, da. */
+async function robotsPermit(u: URL): Promise<boolean> {
+  try {
+    const r = await safeGet(`${u.protocol}//${u.host}/robots.txt`, 512 * 1024, "text/plain", 5000);
+    return robotsAllows(r.body.toString("utf8"), UA, u.pathname + u.search);
+  } catch {
+    return true;
+  }
+}
 
 /**
  * Citește O pagină de anunț (linkul lipit de echipă) și descarcă pozele mari din ea.
  * Nu urmărește alte linkuri și nu parcurge liste de anunțuri.
  */
 export async function importListingFromUrl(raw: string): Promise<ImportResult> {
-  const page = await safeGet(raw, MAX_HTML_BYTES, "text/html,application/xhtml+xml", 15000);
-  if (!/html|xml/i.test(page.type)) throw new Error("Linkul nu duce la o pagină web.");
+  let page: { body: Buffer; type: string; url: string };
+  try {
+    const u = await checkPublicUrl(raw);
+    if (!(await robotsPermit(u))) throw new ImportError("robots.txt al site-ului nu permite citirea automată a acestei pagini", "blocked");
+    page = await safeGet(u.href, MAX_HTML_BYTES, "text/html,application/xhtml+xml", 15000);
+  } catch (e) {
+    if (e instanceof ImportError) throw e;
+    const msg = e instanceof Error ? e.message : "eroare";
+    throw new ImportError(msg.replace(/\.$/, ""), /403|429|blochează/.test(msg) ? "blocked" : "error");
+  }
+  if (!/html|xml/i.test(page.type)) throw new ImportError("Linkul nu duce la o pagină web", "error");
   const data = parseListingHtml(page.body.toString("utf8"), page.url);
 
   const photos: { photo: ProcessedPhoto; sourceUrl: string }[] = [];
@@ -119,7 +151,8 @@ export async function importListingFromUrl(raw: string): Promise<ImportResult> {
   ]
     .filter(Boolean)
     .join(" · ");
-  return { data, photos, note };
+  const status = missing.length === 0 && photos.length >= 3 ? "ok" : "partial";
+  return { data, photos, note, status };
 }
 
 const hammingStr = (a: string, b: string) => [...a].reduce((n, c, i) => n + (c === b[i] ? 0 : 1), 0);

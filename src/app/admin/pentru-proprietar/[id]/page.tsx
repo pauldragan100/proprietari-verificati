@@ -6,9 +6,12 @@ import { Badge, Card, Field, inputCls, btnCls } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/form";
 import { LocationFormFields } from "@/components/location-fields";
 import { PhotoInput } from "@/components/photo-input";
-import { getStaged, stagedPhotos } from "@/lib/staged";
-import { CONSENT_METHODS, stagedProblems } from "@/lib/staged-rules";
-import { cancelStaged, fillStagedFromText, inviteStaged, publishStaged, saveStaged, stagedListingStatus } from "@/app/actions/staged";
+import { getStaged, stagedDuplicates, stagedPhotos } from "@/lib/staged";
+import { EXTRA_LABELS, pricePerM2, type ExtraFields } from "@/lib/listing-facts";
+import { portalFor } from "@/lib/portals";
+import { formatPrice } from "@/lib/text";
+import { CONSENT_METHODS, EXTRACT_STATUS, stagedProblems } from "@/lib/staged-rules";
+import { cancelStaged, deleteStaged, fillStagedFromText, inviteStaged, publishStaged, saveStaged, stagedListingStatus } from "@/app/actions/staged";
 import { aiConfigured } from "@/lib/ai";
 
 export const metadata = { title: "Anunț pentru proprietar" };
@@ -19,7 +22,7 @@ const ymd = (d: Date | null) => (d ? new Date(d).toLocaleDateString("sv-SE", { t
 export default async function Page({ params, searchParams }: PageProps<"/admin/pentru-proprietar/[id]">) {
   await requireUser(["admin"]);
   const { id } = await params;
-  const { publicat, completat, t } = await searchParams;
+  const { publicat, completat, t, eroare } = await searchParams;
   const s = await getStaged(id);
   if (!s) notFound();
   const photos = await stagedPhotos(id);
@@ -30,6 +33,28 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/p
   const [claimer] = s.claimedBy ? await sql<{ id: string; fullName: string; email: string }[]>`select id, full_name, email from users where id = ${s.claimedBy}` : [];
   const problems = stagedProblems(s, s.listingId ? Math.max(photos.length, 3) : photos.length);
   const open = s.status === "draft" || s.status === "invited";
+  const duplicates = await stagedDuplicates(s);
+  const e: ExtraFields = s.extra ?? {};
+  const ppm = pricePerM2(s.priceEur, s.areaM2);
+  const ND = <span className="text-ink-400">Nedisponibil</span>;
+  const val = (v: unknown) => (v == null || v === "" || (Array.isArray(v) && v.length === 0) ? ND : Array.isArray(v) ? v.join(", ") : String(v));
+  const extracted: [string, React.ReactNode][] = [
+    ["Portal", portalFor(s.sourceUrl).label],
+    ["Data extragerii", s.extractedAt ? new Date(s.extractedAt).toLocaleString("ro-RO", { timeZone: "Europe/Bucharest" }) : ND],
+    ["Titlu", val(s.title)],
+    ["Tip / tranzacție", `${s.kind === "casa" ? "casă" : "apartament"} · ${s.mode === "inchiriere" ? "închiriere" : "vânzare"}`],
+    ["Preț", s.priceEur ? formatPrice(s.priceEur, s.mode, "ro") : val(e.originalPrice)],
+    ["Preț pe m² (calculat)", ppm ? `${ppm} €/m²${s.mode === "inchiriere" ? " pe lună" : ""}` : ND],
+    ["Camere", val(s.rooms)],
+    ["Suprafață utilă", s.areaM2 ? `${Number(s.areaM2)} m²` : ND],
+    ["Etaj", val(s.floor)],
+    ["An construcție", val(s.yearBuilt)],
+    ["Județ / localitate / sector", val([s.county, s.locality !== s.county ? s.locality : null, s.sector].filter(Boolean).join(", "))],
+    ...(Object.keys(EXTRA_LABELS) as (keyof ExtraFields)[])
+      .filter((k) => k !== "photoUrls")
+      .map((k) => [EXTRA_LABELS[k], val(e[k])] as [string, React.ReactNode]),
+    ["Poze", `${s.listingId ? "pe anunț" : photos.length}${e.photoUrls?.length ? ` (în pagina sursă: ${e.photoUrls.length})` : ""}`],
+  ];
   const editableContent = open && !s.listingId;
 
   return (
@@ -48,6 +73,7 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/p
           )}
           {s.sourceUrl && <a href={s.sourceUrl} target="_blank" rel="noreferrer noopener" className="break-all underline">{s.sourceUrl}</a>}
         </div>
+        {s.extractStatus && <Badge tone={EXTRACT_STATUS[s.extractStatus].tone}>{EXTRACT_STATUS[s.extractStatus].t}</Badge>}
         {s.importNote && <p className="rounded-xl bg-ink-50 px-3 py-2 text-sm text-ink-700">{s.importNote}</p>}
       </div>
 
@@ -65,6 +91,42 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/p
             : "Cheia AI nu e setată încă, așa că am completat doar ce am găsit cu reguli simple (preț în euro, camere, suprafață, etaj, zonă, telefon). Verifică și completează restul."}
         </p>
       )}
+
+      {e.sellerType === "agentie" && (
+        <Card className="border-red-200 bg-red-50 text-sm text-red-900">
+          Anunțul sursă pare publicat de o agenție{e.agencyName ? ` (${e.agencyName})` : ""}. Pe platformă publicăm doar cu acordul
+          proprietarului, nu al agentului: vorbește direct cu proprietarul înainte să publici.
+        </Card>
+      )}
+
+      {duplicates.length > 0 && (
+        <Card className="space-y-1 border-amber-200 bg-amber-50 text-sm text-amber-900">
+          <b>Posibile dubluri:</b>
+          <ul className="list-disc pl-5">
+            {duplicates.map((d) => (
+              <li key={d.href}>{d.why}: <Link href={d.href} className="underline">{d.title || "(fără titlu)"}</Link></li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Date extrase</h2>
+          {(s.listingId || photos.length > 0) && (
+            <a href={`/api/admin/pregatite/${s.id}/poze`} className="text-sm underline">Descarcă pozele (ZIP)</a>
+          )}
+        </div>
+        <p className="text-xs text-ink-600">Ce nu apare în sursă rămâne „Nedisponibil”; nu completăm nimic din presupuneri. Corectezi mai jos.</p>
+        <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+          {extracted.map(([k, v]) => (
+            <div key={k} className="flex gap-2 border-b border-ink-100 py-1">
+              <dt className="w-44 shrink-0 text-ink-600">{k}</dt>
+              <dd className="min-w-0 break-words">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
 
       {editableContent && (
         <Card className="space-y-3">
@@ -246,6 +308,17 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/p
             <Submit>{s.status === "invited" ? "Generează alt link" : "Generează linkul"}</Submit>
           </ActionForm>
         </Card>
+      )}
+
+      {s.status !== "claimed" && (
+        <form action={deleteStaged} className="flex flex-wrap items-center gap-3">
+          <input type="hidden" name="id" value={s.id} />
+          {eroare === "confirma" && <span className="text-sm font-semibold text-red-700">Bifează confirmarea.</span>}
+          <label className="flex items-center gap-2 text-sm text-ink-600">
+            <input type="checkbox" name="confirm" /> Șterge definitiv din istoric (și anunțul de pe site, dacă e publicat de echipă)
+          </label>
+          <button className={btnCls("ghost")}>Șterge definitiv</button>
+        </form>
       )}
 
       {s.status !== "claimed" && s.status !== "cancelled" && (

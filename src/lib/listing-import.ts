@@ -2,6 +2,7 @@
 // Se folosește doar de echipă, la cererea unui proprietar care a fost de acord, pentru UN link lipit manual.
 
 import type { ListingMode } from "./text";
+import { labeledFacts, type ExtraFields } from "./listing-facts";
 
 export type ImportedListing = {
   title: string | null;
@@ -17,6 +18,8 @@ export type ImportedListing = {
   /** Ce s-a găsit despre zonă (stradă, cartier), doar ca ajutor pentru echipă. */
   place: string | null;
   photoUrls: string[];
+  /** Câmpurile detaliate (băi, încălzire, stare, dotări, vânzător…). */
+  extra: ExtraFields;
 };
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -186,6 +189,8 @@ export function parseListingHtml(html: string, pageUrl: string): ImportedListing
   const floorSize = main?.floorSize as Record<string, unknown> | undefined;
   const ldArea = floorSize ? Number(String(floorSize.value ?? "").replace(",", ".")) || null : null;
 
+  const ldBaths = parseAmount(main?.numberOfBathroomsTotal ?? main?.numberOfFullBathrooms ?? null);
+  const ldAmenities = [main?.amenityFeature].flat().flatMap((a) => (a && typeof a === "object" ? [clean((a as Record<string, unknown>).name)] : typeof a === "string" ? [a] : [])).filter((x): x is string => Boolean(x)).slice(0, 30);
   const where = `${pageUrl}\n${lead}`.toLowerCase();
   const mode: ListingMode | null = /inchiri|închiri|de-inchiriat|chirie|for-rent|\/rent/.test(where)
     ? "inchiriere"
@@ -237,6 +242,14 @@ export function parseListingHtml(html: string, pageUrl: string): ImportedListing
     locality,
     place,
     photoUrls,
+    extra: {
+      ...labeledFacts(`${lead}\n${bodyText.slice(0, 40000)}`),
+      ...(place ? { publishedAddress: place } : {}),
+      ...(ldBaths ? { bathrooms: ldBaths } : {}),
+      ...(ldAmenities.length ? { amenities: ldAmenities } : {}),
+      ...(photoUrls.length ? { photoUrls } : {}),
+      ...(offer && currency && currency !== "EUR" && offer.price ? { originalPrice: `${offer.price} ${currency}` } : {}),
+    },
   };
 }
 
@@ -314,6 +327,9 @@ export function parsePastedText(raw: string, counties: { name: string; seat: str
   const mode: ListingMode | null = /[îi]nchiri|chiri[ea]|de [îi]nchiriat/.test(t) ? "inchiriere" : /v[aâ]nzare|v[aâ]nd\b|de v[aâ]nzare/.test(t) ? "vanzare" : null;
   const kind = /\b(cas[aă]|vil[aă])(?![a-zăâîșț])/.test(t) ? "casa" : /apartament|garsonier/.test(t) ? "apartament" : null;
   const place = placeFromText(text, counties);
+  const facts = labeledFacts(text);
+  // Numele de contact devine numele proprietarului doar dacă anunțul nu e al unei agenții.
+  const contact = facts.sellerType !== "agentie" && facts.contactName && /^[\p{L}\s.'-]{3,60}$/u.test(facts.contactName) ? facts.contactName : null;
   const notes = ["citit fără AI: verifică fiecare câmp"];
   if (ron) notes.push(`preț găsit în lei (${ron}), necompletat`);
   return {
@@ -330,8 +346,9 @@ export function parsePastedText(raw: string, counties: { name: string; seat: str
     county: place.county,
     sector: place.sector,
     otherCurrencyPrice: ron,
-    ownerName: null,
-    ownerPhone: phoneFromText(text),
+    ownerName: contact,
+    ownerPhone: facts.sellerType === "agentie" ? null : phoneFromText(text),
     notes,
+    extra: { ...facts, ...(ron ? { originalPrice: ron } : {}) },
   };
 }

@@ -89,3 +89,13 @@ export function inviteMessage(ownerName: string | null, link: string, published 
       ? " După aceea anunțul primește insigna „Proprietar verificat”, iar mesajele cumpărătorilor vin direct la dumneavoastră."
       : " Anunțul apare pe site doar după confirmarea dumneavoastră.");
 }
+
+/** Statusul extragerii, pentru istoric și pagina anunțului. */
+export const EXTRACT_STATUS: Record<string, { t: string; tone: "green" | "amber" | "red" | "stone" }> = {
+  ok: { t: "extras complet", tone: "green" },
+  partial: { t: "extras parțial", tone: "amber" },
+  blocked: { t: "site-ul blochează citirea", tone: "red" },
+  error: { t: "eroare la citire", tone: "red" },
+  text: { t: "din text lipit", tone: "stone" },
+  manual: { t: "introdus manual", tone: "stone" },
+};

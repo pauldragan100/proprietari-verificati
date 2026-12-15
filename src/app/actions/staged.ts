@@ -11,6 +11,9 @@ import { readPhotos, photosSeenElsewhere } from "@/lib/listing-photos";
 import { textFlags } from "@/lib/listing-review";
 import { importListingFromUrl } from "@/lib/listing-fetch";
 import { parsePastedText, phoneFromText } from "@/lib/listing-import";
+import { sanitizeExtra, type ExtraFields } from "@/lib/listing-facts";
+import { ImportError } from "@/lib/listing-fetch";
+import { portalFor } from "@/lib/portals";
 import { readPastedListing } from "@/lib/ai";
 import { BUCURESTI, COUNTIES, isCounty, isSector } from "@/lib/ro-geo";
 import { cfKey, latestIdentity } from "@/lib/owner";
@@ -32,6 +35,9 @@ export async function startStaged(_: FormState, data: FormData): Promise<FormSta
   let fields: Record<string, unknown> = {};
   let photos: { photo: { data: Buffer; thumb: Buffer; mime: string; dhash: string }; sourceUrl: string }[] = [];
   let note: string | null = null;
+  let extra: ExtraFields = {};
+  let status: "ok" | "partial" | "blocked" | "error" | "manual" = "manual";
+  const portal = url ? portalFor(url) : null;
   if (url) {
     try {
       const r = await importListingFromUrl(url);
@@ -43,15 +49,22 @@ export async function startStaged(_: FormState, data: FormData): Promise<FormSta
       };
       photos = r.photos;
       note = r.note;
+      extra = sanitizeExtra(r.data.extra);
+      status = r.status;
     } catch (e) {
-      // Site-ul blochează citirea sau linkul nu e bun: continuăm cu completarea manuală.
-      note = `nu am putut citi linkul: ${e instanceof Error ? e.message.replace(/\.$/, "") : "eroare"}. Completează manual.`;
+      // Site-ul blochează citirea sau linkul nu e bun: nu ocolim protecția; continuăm cu textul lipit sau manual.
+      status = e instanceof ImportError ? e.kind : "error";
+      const why = e instanceof Error ? e.message.replace(/\.$/, "") : "eroare";
+      note = status === "blocked"
+        ? `${portal?.label ?? "site-ul"} nu permite citirea automată (${why}). ${portal?.blockedHint ? "" : "Copiază textul anunțului și lipește-l mai jos."}${portal?.blockedHint ?? ""}`.trim()
+        : `nu am putut citi linkul: ${why}. Lipește textul anunțului sau completează manual.`;
     }
   }
   const id = await sql.begin(async (tx) => {
     const [row] = await tx<{ id: string }[]>`
-      insert into staged_listings (created_by, source_url, import_note, kind, mode, title, description, price_eur, rooms, area_m2, floor, year_built, locality)
-      values (${admin.id}, ${url || null}, ${note}, ${(fields.kind as string) ?? "apartament"}, ${(fields.mode as string) ?? "vanzare"},
+      insert into staged_listings (created_by, source_url, import_note, portal, extract_status, extracted_at, extra,
+                                   kind, mode, title, description, price_eur, rooms, area_m2, floor, year_built, locality)
+      values (${admin.id}, ${url || null}, ${note}, ${portal?.id ?? "manual"}, ${status}, ${url ? new Date() : null}, ${sql.json(extra as never)}, ${(fields.kind as string) ?? "apartament"}, ${(fields.mode as string) ?? "vanzare"},
               ${(fields.title as string) ?? null}, ${(fields.description as string) ?? null}, ${(fields.priceEur as number) ?? null},
               ${(fields.rooms as number) ?? null}, ${(fields.areaM2 as number) ?? null}, ${(fields.floor as string) ?? null},
               ${(fields.yearBuilt as number) ?? null}, ${(fields.locality as string) ?? null})
@@ -85,6 +98,13 @@ async function applyPastedText(id: string, raw: string): Promise<"ai" | "reguli"
         yearBuilt: ai.yearBuilt, county: ai.county, sector: ai.sector, locality: ai.locality, ownerName: ai.ownerName,
         ownerPhone: ai.ownerPhone ? phoneFromText(ai.ownerPhone) : null,
         priceEur: ai.currency === "EUR" && ai.priceAmount ? Math.round(ai.priceAmount) : null,
+        extra: {
+          sellerType: ai.sellerType, agencyName: ai.agencyName, publishedAddress: ai.publishedAddress, neighborhood: ai.zone,
+          builtAreaM2: ai.builtAreaM2, totalFloors: ai.totalFloors, bathrooms: ai.bathrooms, heating: ai.heating, condition: ai.condition,
+          amenities: ai.amenities, features: ai.features, vatInfo: ai.vatInfo, commissionInfo: ai.commissionInfo, depositInfo: ai.depositInfo,
+          areaInfo: ai.areaInfo, availability: ai.availability, contactName: ai.ownerName,
+          originalPrice: ai.priceAmount && ai.currency !== "EUR" ? `${ai.priceAmount} ${ai.currency ?? ""}`.trim() : null,
+        } as ExtraFields,
         notes: [
           "completat cu AI: verifică fiecare câmp",
           ...(ai.priceAmount && ai.currency !== "EUR" ? [`preț în ${ai.currency ?? "monedă necunoscută"}: ${ai.priceAmount}, necompletat`] : []),
@@ -121,6 +141,9 @@ async function applyPastedText(id: string, raw: string): Promise<"ai" | "reguli"
       owner_name = coalesce(owner_name, ${clean(r.ownerName, 120)}::text),
       owner_phone = coalesce(owner_phone, ${r.ownerPhone && PHONE_RE.test(r.ownerPhone) ? r.ownerPhone : null}::text),
       import_note = concat_ws(' · ', import_note, ${r.notes.map((n) => String(n).slice(0, 200)).slice(0, 8).join("; ")}::text),
+      extra = extra || ${sql.json(sanitizeExtra(r.extra) as never)}::jsonb,
+      extract_status = case when extract_status in ('ok', 'partial') then extract_status else 'text' end,
+      extracted_at = now(),
       updated_at = now()
     where id = ${id}`;
   return ai ? "ai" : "reguli";
@@ -332,6 +355,23 @@ export async function cancelStaged(data: FormData) {
     if (s.listingId) await tx`update listings set status = 'removed', updated_at = now() where id = ${s.listingId} and awaiting_owner`;
   });
   await audit(admin.id, "pregatit.anulat", id);
+  revalidatePath("/admin/pentru-proprietar");
+  revalidatePath("/anunturi");
+  redirect("/admin/pentru-proprietar");
+}
+
+/** Ștergere definitivă (pagina din istoric dispare). Anunțul publicat de echipă și nepreluat se scoate de pe site. */
+export async function deleteStaged(data: FormData) {
+  const admin = await requireUser(["admin"]);
+  const id = String(data.get("id") ?? "");
+  const s = await getStaged(id);
+  if (!s || s.status === "claimed") return;
+  if (data.get("confirm") !== "on") redirect(`/admin/pentru-proprietar/${id}?eroare=confirma`);
+  await sql.begin(async (tx) => {
+    if (s.listingId) await tx`update listings set status = 'removed', updated_at = now() where id = ${s.listingId} and awaiting_owner`;
+    await tx`delete from staged_listings where id = ${id}`;
+  });
+  await audit(admin.id, "pregatit.sters", id, { titlu: s.title });
   revalidatePath("/admin/pentru-proprietar");
   revalidatePath("/anunturi");
   redirect("/admin/pentru-proprietar");
