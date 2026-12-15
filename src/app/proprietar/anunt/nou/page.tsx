@@ -10,6 +10,7 @@ import { getLocale, titleMeta } from "@/lib/locale";
 import { makeL } from "@/lib/i18n";
 import { placeText } from "@/lib/ro-geo";
 import { createListing } from "@/app/actions/owner";
+import { PhotoInput } from "@/components/photo-input";
 import { DescriptionAssistant } from "@/components/description-assistant";
 import { aiConfigured } from "@/lib/ai";
 
@@ -70,11 +71,11 @@ export default async function Page({ searchParams }: PageProps<"/proprietar/anun
             <path d="M8 5l1.5-2h5L16 5" />
           </svg>
           <b>{L("Adaugă fotografii", "Add photos")}</b>
-          <span className="text-sm text-ink-600">{L("Între 3 și 12 poze, JPG, PNG sau WebP, maxim 6 MB fiecare", "3 to 12 photos, JPG, PNG or WebP, 6 MB max each")}</span>
-          <input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple required className="mt-2 block text-sm" />
+          <span className="text-sm text-ink-600">{L("Între 3 și 12 poze, JPG, PNG sau WebP. Le micșorăm automat, iar coordonatele GPS se șterg.", "3 to 12 photos, JPG, PNG or WebP. We resize them automatically and remove GPS coordinates.")}</span>
+          <PhotoInput required />
         </label>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink-200 pt-5">
-          <p className="text-sm text-ink-600">{L("Anunțul se salvează ca ciornă; îl publici din contul tău.", "The listing is saved as a draft; you publish it from your account.")}</p>
+          <p className="text-sm text-ink-600">{L("Anunțul se salvează ca ciornă; îl publici din contul tău. Dacă apare o eroare, ce ai completat rămâne în formular.", "The listing is saved as a draft; you publish it from your account. If an error appears, what you filled in stays in the form.")}</p>
           <Submit>{L("Salvează anunțul", "Save listing")}</Submit>
         </div>
       </ActionForm>

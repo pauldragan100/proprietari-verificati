@@ -27,6 +27,7 @@ const STATUS: Record<string, { ro: string; en: string; tone: Tone }> = {
   rejected: { ro: "Respins", en: "Rejected", tone: "red" },
   draft: { ro: "Ciornă", en: "Draft", tone: "stone" },
   published: { ro: "Publicat", en: "Published", tone: "green" },
+  pending_review: { ro: "Așteaptă aprobarea", en: "Awaiting approval", tone: "amber" },
   paused: { ro: "Pus pe pauză", en: "Paused", tone: "stone" },
   removed: { ro: "Șters", en: "Removed", tone: "red" },
 };

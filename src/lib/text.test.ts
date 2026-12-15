@@ -33,3 +33,26 @@ test("messageSignals prinde agenții deghizați în cumpărători", () => {
   assert.ok(messageSignals("Vă propun o colaborare, preiau eu vânzarea").length >= 2);
   assert.deepEqual(messageSignals("Bună ziua, se poate vedea apartamentul sâmbătă? Prețul e negociabil?"), []);
 });
+
+import { contactSignals, paymentSignals } from "./text";
+
+test("formulările negate nu mai sunt limbaj de agenție (PV-25)", () => {
+  assert.deepEqual(agencySignals("Apartament 2 camere, fără comision"), []);
+  assert.deepEqual(agencySignals("Nu sunt agenție, vând direct. Nu lucrez cu agenții."), []);
+  assert.deepEqual(agencySignals("Zero comision"), []);
+  assert.deepEqual(agencySignals("Comision 2% la semnare"), ["comision"]);
+  assert.deepEqual(messageSignals("Bună, nu sunt agent, caut pentru mine, fără intermediari"), []);
+});
+
+test("paymentSignals prinde cererile de avans (PV-11)", () => {
+  assert.ok(paymentSignals("Sunt în Anglia, trimiteți un avans de 300 euro prin Revolut").length >= 2);
+  assert.ok(paymentSignals("Contul meu IBAN RO49AAAA1B31007593840000").includes("cont bancar"));
+  assert.deepEqual(paymentSignals("Putem vedea apartamentul sâmbătă la 11?"), []);
+});
+
+test("contactSignals prinde telefoane, e-mailuri și linkuri", () => {
+  assert.deepEqual(contactSignals("Sună-mă la 0722 123 456"), ["telefon"]);
+  assert.ok(contactSignals("scrie-mi pe ion@exemplu.ro sau pe WhatsApp").includes("e-mail"));
+  assert.ok(contactSignals("detalii pe www.site-fals.ro").includes("link"));
+  assert.deepEqual(contactSignals("Etajul 3 din 8, 55 mp, an 2008"), []);
+});

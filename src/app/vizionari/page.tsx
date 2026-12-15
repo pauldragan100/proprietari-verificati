@@ -5,7 +5,7 @@ import { getLocale, titleMeta } from "@/lib/locale";
 import { makeL } from "@/lib/i18n";
 import { btnCls } from "@/components/ui";
 import { ViewingCard } from "@/components/viewing-card";
-import { ownerViewings, runReminders, visitorViewings, type ViewingRow } from "@/lib/viewings";
+import { canSeeAddress, ownerViewings, runReminders, visitorViewings, type ViewingRow } from "@/lib/viewings";
 import { readRouteBasket } from "@/lib/route";
 import { fmtDay, localDay } from "@/lib/time";
 import { googleMapsUrl } from "@/lib/geo-route";
@@ -90,7 +90,7 @@ export default async function Page({ searchParams }: PageProps<"/vizionari">) {
       )}
 
       {byDay(upcoming).map(([day, rows]) => {
-        const exact = rows.filter((v) => v.status === "confirmed" && v.geocodeStatus === "ok" && v.lat != null && v.lng != null);
+        const exact = rows.filter((v) => canSeeAddress(v) && v.geocodeStatus === "ok" && v.lat != null && v.lng != null);
         const route = routes.find((r) => rows.some((v) => v.routeId === r.id));
         return (
           <section key={day} className="space-y-2">

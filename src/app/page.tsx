@@ -26,13 +26,22 @@ function StepItem({ n, title, text, dark }: { n: number; title: string; text: st
   );
 }
 
-export default async function Home() {
+export default async function Home({ searchParams }: PageProps<"/">) {
+  const { cont } = await searchParams;
   const user = await getCurrentUser();
   const latest = await searchListings({ userId: user?.id }, 8);
   const locale = await getLocale();
   const L = makeL(locale);
   return (
     <div>
+      {cont === "sters" && (
+        <p role="status" className="mb-4 rounded-xl border border-gold-200 bg-gold-50 px-4 py-3 text-sm font-bold text-navy-700">
+          {L(
+            "Contul tău a fost închis. Datele se șterg definitiv în 14 zile; până atunci, ne poți scrie din pagina Contact dacă te răzgândești.",
+            "Your account has been closed. Your data is permanently deleted in 14 days; until then, write to us via the Contact page if you change your mind.",
+          )}
+        </p>
+      )}
       <section className="bleed -mt-8 overflow-hidden bg-ink-50 pb-16 pt-14">
         <div className="flex flex-wrap items-center gap-12">
           <div className="min-w-0 flex-[1_1_520px]">
@@ -90,7 +99,7 @@ export default async function Home() {
 
       <section className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4 pt-7">
         {[
-          [L("Proprietate dovedită", "Proven ownership"), L("Extras CF și act de identitate", "Land register extract and ID"), <ShieldIcon key="i" />],
+          [L("Proprietate dovedită", "Proven ownership"), L("Extras CF verificat și identitate confirmată prin apel video", "Land register extract checked and ID confirmed by video call"), <ShieldIcon key="i" />],
           [
             L("Zero comision", "Zero commission"),
             L("Gratuit pentru ambele părți", "Free for both sides"),
@@ -101,7 +110,7 @@ export default async function Home() {
           ],
           [
             L("Vorbești direct", "Talk directly"),
-            L("Mesaje filtrate, fără intermediari", "Filtered messages, no middlemen"),
+            L("Mesajele care cer bani sunt verificate de echipă", "Messages asking for money are checked by our team"),
             <svg key="i" aria-hidden width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <path d="M4 5h16v11H8l-4 4z" />
               <path d="M8 10h8" />
@@ -151,9 +160,9 @@ export default async function Home() {
           <div className="rounded-[20px] bg-navy-900 p-7 text-white">
             <h3 className="mb-[18px] text-xl font-bold">{L("Pentru proprietari", "For owners")}</h3>
             <div className="flex flex-col gap-4">
-              <StepItem dark n={1} title={L("Îți confirmi identitatea", "Confirm your identity")} text={L("Numele exact ca în buletin.", "Your name exactly as on your ID.")} />
+              <StepItem dark n={1} title={L("Îți confirmi identitatea", "Confirm your identity")} text={L("Printr-un apel video scurt, cu actul în mână.", "Through a short video call, with your ID in hand.")} />
               <StepItem dark n={2} title={L("Încarci extrasul CF", "Upload the land register extract")} text={L("Din MyEterra, gratuit. Îl verificăm noi, rapid.", "Free from MyEterra. We check it quickly.")} />
-              <StepItem dark n={3} title={L("AI-ul îți scrie descrierea", "AI writes your description")} text={L("O modifici cum vrei și publici gratuit.", "Edit it as you like and publish for free.")} />
+              <StepItem dark n={3} title={L("Publici anunțul gratuit", "Publish your listing for free")} text={L("Un coleg îl verifică înainte să apară, de obicei în 24 de ore.", "A colleague checks it before it goes live, usually within 24 hours.")} />
             </div>
             <Link href="/cont/inregistrare?rol=owner" className={btnCls("accent", "mt-[22px]")}>{L("Publică anunțul gratuit", "Publish your listing for free")}</Link>
           </div>

@@ -6,6 +6,8 @@ import { StatusBadge } from "@/components/badges";
 import { placeText } from "@/lib/ro-geo";
 import { decideOwnershipCheck, rerunAi } from "@/app/actions/admin";
 import { aiConfigured } from "@/lib/ai";
+import { hasConflicts, ownershipConflicts } from "@/lib/owner";
+import { namesMatch } from "@/lib/text";
 
 type Case = {
   id: string;
@@ -48,6 +50,9 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
   const docs = await sql<{ id: string; filename: string; sizeBytes: number }[]>`
     select id, filename, size_bytes from documents where ownership_check_id = ${id}`;
   const open = c.status === "submitted" || c.status === "manual_review";
+  const conflicts = await ownershipConflicts(c.id);
+  const conflict = hasConflicts(conflicts);
+  const nameDiffers = c.identityName ? !namesMatch(c.identityName, c.fullName) : false;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
@@ -58,6 +63,26 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
         </div>
         <div className="flex flex-wrap gap-1">{c.aiFlags.map((f) => <Badge key={f} tone="amber">{f}</Badge>)}</div>
 
+        {(conflict || nameDiffers) && (
+          <div className="space-y-2 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900" role="alert">
+            <p className="font-bold">Semnale de impersonare: verifică înainte să aprobi.</p>
+            {conflicts.sameCf.length > 0 && (
+              <div>
+                <p>Aceeași carte funciară ({c.cfNumber}, {c.county}) apare și la alte conturi:</p>
+                <ul className="list-disc pl-5">
+                  {conflicts.sameCf.map((o, i) => (
+                    <li key={i}>{o.fullName} · {o.email} · {({ submitted: "trimis", manual_review: "în revizuire", approved: "verificat", rejected: "respins" } as Record<string, string>)[o.status ?? ""] ?? "fără verificare"}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {conflicts.sameDocument > 0 && <p>Exact același PDF a fost folosit de alt cont ({conflicts.sameDocument} caz/cazuri).</p>}
+            {conflicts.deletedAccounts > 0 && <p>Același CF sau PDF a apărut la {conflicts.deletedAccounts} cont(uri) șters(e) între timp.</p>}
+            {nameDiffers && <p>Numele declarat „{c.identityName}” nu corespunde numelui contului „{c.fullName}”.</p>}
+            <p>Extrasul CF „pentru informare” îl poate cere oricine. Doar extrasul nu dovedește că persoana e proprietarul.</p>
+          </div>
+        )}
+
         <Card className="space-y-3 text-sm">
           <h2 className="font-semibold">Ce verifici în extras</h2>
           <ol className="list-decimal space-y-1 pl-5 text-ink-700">
@@ -66,7 +91,7 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
             <li>Adresa din extras corespunde cu: <strong>{c.address}</strong>?</li>
             <li>Data emiterii: în ultimele 30 de zile?</li>
             <li>Partea a III-a: ipoteci, sechestre, litigii? (nu blochează, dar notează)</li>
-            <li>Semnătura electronică ANCPI e validă (deschide PDF-ul în Adobe Reader)?</li>
+            <li>Semnătura electronică ANCPI e validă? Deschide PDF-ul întâi în vizualizatorul browserului; pentru semnătură, descarcă-l și deschide-l în Adobe Reader cu JavaScript dezactivat (Preferințe → JavaScript).</li>
             <li>Dacă e neclar, poți comanda tu extrasul din MyEterra (20 lei) pentru comparație.</li>
           </ol>
         </Card>
@@ -104,10 +129,22 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/c
             <form action={decideOwnershipCheck} className="space-y-3">
               <input type="hidden" name="id" value={c.id} />
               {eroare === "motiv" && <p className="text-sm text-red-700">Scrie motivul respingerii; proprietarul îl vede.</p>}
+              {eroare === "conflict" && <p className="text-sm font-semibold text-red-700">Bifează că ai lămurit semnalele de impersonare înainte să aprobi.</p>}
+              {eroare === "dovada" && <p className="text-sm font-semibold text-red-700">Scrie cum ai verificat actul de identitate (minim 10 caractere).</p>}
               {c.identityStatus === "pending" && (
-                <label className="flex items-start gap-2 text-sm">
-                  <input type="checkbox" name="approveIdentity" defaultChecked className="mt-1" />
-                  <span>Confirmă și identitatea ({c.identityName})</span>
+                <div className="space-y-2 rounded-lg bg-ink-50 p-3">
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" name="approveIdentity" className="mt-1" />
+                    <span>Am văzut actul de identitate al persoanei (apel video cu actul în mână) și confirm identitatea ({c.identityName})</span>
+                  </label>
+                  <input name="identityEvidence" aria-label="Cum ai verificat actul" placeholder="ex. apel video 15 dec, act văzut, nume identic" className={inputCls} />
+                  <p className="text-xs text-ink-500">Fără această bifă, identitatea rămâne neconfirmată și proprietarul nu poate publica. Nu nota seria sau CNP-ul.</p>
+                </div>
+              )}
+              {conflict && (
+                <label className="flex items-start gap-2 text-sm text-red-900">
+                  <input type="checkbox" name="confirmConflict" className="mt-1" />
+                  <span>Am lămurit de ce același CF / document apare la alt cont (ex. coproprietar confirmat)</span>
                 </label>
               )}
               <textarea name="reason" rows={3} className={inputCls} placeholder="Motivul (obligatoriu la respingere; îl vede proprietarul)" />
@@ -169,7 +206,7 @@ function AiPanel({ result, caseId, open }: { result: Record<string, unknown> | n
           <dt className="text-ink-500">Observații</dt><dd>{a.concerns?.length ? a.concerns.join("; ") : "–"}</dd>
         </dl>
       )}
-      <p className="text-xs text-ink-500">AI-ul doar citește și semnalează. Decizia e a ta; semnătura electronică o verifici în Adobe Reader.</p>
+      <p className="text-xs text-ink-500">AI-ul doar citește și semnalează. Decizia e a ta; semnătura electronică o verifici în Adobe Reader, cu JavaScript dezactivat.</p>
     </Card>
   );
 }

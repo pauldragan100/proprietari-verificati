@@ -27,7 +27,7 @@ export async function ListingCard({ l }: { l: PublicListing }) {
         <div className="relative aspect-[4/3] overflow-hidden bg-ink-100">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={l.coverId ? `/api/foto/${l.coverId}` : PLACEHOLDER_PHOTO}
+            src={l.coverId ? `/api/foto/${l.coverId}?m=1` : PLACEHOLDER_PHOTO}
             alt=""
             loading="lazy"
             className="absolute inset-0 h-full w-full object-cover"

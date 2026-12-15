@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
-import { audit, getCurrentUser, requireUser } from "@/lib/auth";
+import { audit, emailBlock, getCurrentUser, requireUser } from "@/lib/auth";
 import { getL } from "@/lib/locale";
 import type { FormState } from "@/components/form";
 import { notify } from "@/lib/notifications";
@@ -40,6 +40,8 @@ export async function bookSlot(_: FormState, data: FormData): Promise<FormState>
   const L = await getL();
   const user = await getCurrentUser();
   if (!user) return { error: L("Intră în cont ca să programezi o vizionare.", "Log in to book a viewing.") };
+  const mustConfirm = emailBlock(user, L);
+  if (mustConfirm) return { error: mustConfirm };
   const listingId = data.get("listingId");
   const start = Number(data.get("start"));
   const replaceId = data.get("replaceId");
@@ -75,6 +77,8 @@ export async function joinOpenHouse(_: FormState, data: FormData): Promise<FormS
   const L = await getL();
   const user = await getCurrentUser();
   if (!user) return { error: L("Intră în cont ca să te înscrii.", "Log in to sign up.") };
+  const mustConfirm = emailBlock(user, L);
+  if (mustConfirm) return { error: mustConfirm };
   const id = data.get("openHouseId");
   if (!isId(id)) return { error: L("Open house inexistent.", "Open house not found.") };
   let booked: BookedViewing;
@@ -299,6 +303,8 @@ export async function bookRoute(_: FormState, data: FormData): Promise<FormState
   const L = await getL();
   const user = await getCurrentUser();
   if (!user) return { error: L("Intră în cont ca să programezi traseul.", "Log in to book the route.") };
+  const mustConfirm = emailBlock(user, L);
+  if (mustConfirm) return { error: mustConfirm };
   const day = data.get("day");
   const mode = data.get("mode") === "pe_jos" ? "pe_jos" : "masina";
   let stops: PostedStop[];

@@ -13,6 +13,21 @@ export function isPdf(buf: Buffer) {
   return buf.subarray(0, 5).toString("latin1") === "%PDF-";
 }
 
+/**
+ * Elemente active într-un PDF (JavaScript, lansare de programe, fișiere atașate, formulare XFA): un extras
+ * MyEterra nu le are, deci un PDF cu ele e refuzat înainte să ajungă la un administrator (PV-34).
+ */
+export function pdfActiveContent(buf: Buffer): string[] {
+  const t = buf.toString("latin1");
+  const found: string[] = [];
+  if (/\/(JavaScript|JS)\b/.test(t)) found.push("JavaScript");
+  if (/\/Launch\b/.test(t)) found.push("Launch");
+  if (/\/EmbeddedFiles?\b/.test(t)) found.push("fișiere atașate");
+  if (/\/XFA\b/.test(t)) found.push("XFA");
+  if (/\/RichMedia\b/.test(t)) found.push("RichMedia");
+  return found;
+}
+
 /** Tipul imaginii după primii octeți, nu după ce declară browserul. */
 export function imageMime(buf: Buffer): string | null {
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";

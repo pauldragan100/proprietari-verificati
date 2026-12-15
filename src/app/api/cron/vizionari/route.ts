@@ -1,13 +1,26 @@
+import { timingSafeEqual } from "node:crypto";
 import { runReminders } from "@/lib/viewings";
+import { runAccountDeletions, runRetention } from "@/lib/account";
+
+function authorized(req: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+  // Fără secret configurat, endpoint-ul e închis (PV-31).
+  if (!secret || secret.length < 16) return false;
+  const given = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? new URL(req.url).searchParams.get("cheie") ?? "";
+  const a = Buffer.from(given);
+  const b = Buffer.from(secret);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /**
- * Trimite reamintirile de vizionare scadente (cu o zi și cu 2 ore înainte).
- * Se apelează din oră în oră (GitHub Actions, .github/workflows/remindere.yml). Fiecare reamintire
- * pleacă o singură dată, deci apelurile în plus nu fac rău. Cu CRON_SECRET setat, cere ?cheie=…
+ * Sarcinile orare: reamintirile de vizionare (cu o zi și cu 2 ore înainte) și ștergerea definitivă
+ * a conturilor după perioada de grație. Se apelează din GitHub Actions (.github/workflows/remindere.yml)
+ * cu antetul Authorization: Bearer $CRON_SECRET. Apelurile în plus nu trimit nimic de două ori.
  */
 export async function GET(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (secret && new URL(req.url).searchParams.get("cheie") !== secret) return new Response("Forbidden", { status: 403 });
+  if (!authorized(req)) return new Response("Forbidden", { status: 403 });
   const r = await runReminders();
-  return Response.json(r, { headers: { "cache-control": "no-store" } });
+  const deleted = await runAccountDeletions();
+  await runRetention();
+  return Response.json({ ...r, conturiSterse: deleted }, { headers: { "cache-control": "no-store" } });
 }

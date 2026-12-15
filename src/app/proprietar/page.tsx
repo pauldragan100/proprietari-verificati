@@ -33,7 +33,7 @@ function Step({ n, title, done, children }: { n: number; title: string; done: bo
 }
 
 export default async function Page({ searchParams }: PageProps<"/proprietar">) {
-  const { trimis } = await searchParams;
+  const { trimis, eroare } = await searchParams;
   const user = await requireUser(["owner", "admin"]);
   const [identity, properties, listings] = await Promise.all([
     latestIdentity(user.id),
@@ -42,7 +42,7 @@ export default async function Page({ searchParams }: PageProps<"/proprietar">) {
   ]);
   const idOk = identity?.status === "approved";
   const verifiedProps = properties.filter((p) => p.checkStatus === "approved");
-  const active = listings.filter((l) => l.status === "published").length;
+  const active = listings.filter((l) => l.status === "published" || l.status === "pending_review").length;
   const locale = await getLocale();
   const L = makeL(locale);
 
@@ -51,8 +51,18 @@ export default async function Page({ searchParams }: PageProps<"/proprietar">) {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[30px] font-extrabold tracking-[-0.01em]">{L("Bună", "Hi")}, {user.fullName.split(" ")[0]}</h1>
         {idOk && verifiedProps.length > 0 && <VerifiedBadge />}
-        <Link href="/cont/parola" className="ml-auto text-sm text-navy-700 underline">{L("Schimbă parola", "Change password")}</Link>
+        <Link href="/cont" className="ml-auto text-sm text-navy-700 underline">{L("Datele contului", "Account details")}</Link>
       </div>
+
+      {typeof eroare === "string" && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {eroare === "limita"
+            ? L(`Poți avea cel mult ${MAX_ACTIVE_LISTINGS} anunțuri active.`, `You can have at most ${MAX_ACTIVE_LISTINGS} active listings.`)
+            : eroare === "dublura"
+              ? L("Ai deja un anunț activ pentru această locuință (același tip: vânzare sau închiriere).", "You already have an active listing for this home (same type: sale or rent).")
+              : L("Identitatea sau locuința nu sunt încă verificate.", "Your identity or home is not verified yet.")}
+        </p>
+      )}
 
       {trimis === "1" && (
         <div className="rounded-[20px] border border-gold-200 bg-gold-50 p-7 text-center">
@@ -63,7 +73,7 @@ export default async function Page({ searchParams }: PageProps<"/proprietar">) {
           <p className="mb-5 text-ink-600">{L("Un coleg confirmă extrasul, de obicei în mai puțin de 24 de ore. Apoi creezi anunțul.", "A colleague confirms the extract, usually within 24 hours. Then you create the listing.")}</p>
           <div className="mx-auto flex max-w-[420px] flex-col gap-3 text-left text-[15px]">
             <div className="flex gap-2.5"><b className="text-navy-700">✓</b>{L("Extrasul de carte funciară primit", "Land register extract received")}</div>
-            <div className="flex gap-2.5"><b className="text-gold-600">●</b>{L("AI-ul citește extrasul CF", "AI is reading the extract")}</div>
+            <div className="flex gap-2.5"><b className="text-gold-600">●</b>{L("Verificăm extrasul CF", "We are checking the extract")}</div>
             <div className="flex gap-2.5 text-ink-600"><b>○</b>{L("Confirmare finală de la echipă", "Final confirmation from the team")}</div>
             <div className="flex gap-2.5 text-ink-600"><b>○</b>{L("Creezi anunțul și primește insigna aurie", "You create the listing and it gets the gold badge")}</div>
           </div>
@@ -166,7 +176,7 @@ export default async function Page({ searchParams }: PageProps<"/proprietar">) {
             <Card key={l.id} className="flex flex-wrap items-center gap-4">
               {l.coverId ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={`/api/foto/${l.coverId}`} alt="" className="h-16 w-24 rounded-xl object-cover" />
+                <img src={`/api/foto/${l.coverId}?m=1`} alt="" className="h-16 w-24 rounded-xl object-cover" />
               ) : (
                 <div className="h-16 w-24 rounded-xl bg-ink-100" />
               )}
@@ -175,21 +185,24 @@ export default async function Page({ searchParams }: PageProps<"/proprietar">) {
                 <p className="text-sm text-ink-600">
                   {formatPrice(l.priceEur, l.mode, locale)} · {l.rooms} {L("camere", "rooms")} · {Number(l.areaM2)} m² · {l.photoCount} {L("poze", "photos")}
                 </p>
-                {l.flags.length > 0 && (
-                  <p className="text-xs text-amber-800">{L("În verificare de către un coleg înainte de publicare.", "Being checked by a colleague before publishing.")}</p>
+                {l.status === "pending_review" && (
+                  <p className="text-xs text-amber-800">{L("Un coleg verifică anunțul înainte de publicare (de obicei în 24 de ore).", "A colleague checks the listing before it goes live (usually within 24 hours).")}</p>
                 )}
               </div>
               <StatusBadge status={l.status} />
+              <Link href={`/proprietar/anunt/${l.id}/editare`} className={btnCls("ghost", "min-h-10 text-sm")}>
+                {L("Modifică", "Edit")}
+              </Link>
               <Link href={`/proprietar/anunt/${l.id}/vizionari`} className={btnCls("ghost", "min-h-10 text-sm")}>
                 {L("Vizionări", "Viewings")}
               </Link>
               <form action={setListingStatus} className="flex gap-2">
                 <input type="hidden" name="id" value={l.id} />
-                {l.status !== "published" ? (
+                {l.status === "pending_review" ? null : l.status !== "published" ? (
                   <button
                     name="status"
                     value="published"
-                    disabled={l.flags.length > 0 || active >= MAX_ACTIVE_LISTINGS}
+                    disabled={active >= MAX_ACTIVE_LISTINGS}
                     className={btnCls("primary", "min-h-10 text-sm")}
                   >
                     {L("Publică", "Publish")}
