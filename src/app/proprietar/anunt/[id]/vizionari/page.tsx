@@ -108,7 +108,7 @@ export default async function Page({ params }: PageProps<"/proprietar/anunt/[id]
               <span>
                 <b>{L("Confirmare automată", "Confirm automatically")}</b>
                 <br />
-                <span className="text-ink-600">{L("Dacă debifezi, fiecare cerere așteaptă să o accepți tu. Adresa exactă se trimite doar după confirmare.", "If unticked, each request waits for you to accept it. The exact address is only sent once confirmed.")}</span>
+                <span className="text-ink-600">{L("Recomandăm să o lași debifată: așa accepți tu fiecare cerere, iar adresa exactă pleacă doar după ce accepți. Dacă o bifezi, oricine își face cont și rezervă primește imediat adresa.", "We recommend leaving it unticked: you accept each request and the exact address is only sent after that. If ticked, anyone who signs up and books gets the address straight away.")}</span>
               </span>
             </label>
             <label className="flex items-center gap-2 text-sm">
@@ -191,7 +191,7 @@ export default async function Page({ params }: PageProps<"/proprietar/anunt/[id]
           <Field label={L("Limită de vizitatori (opțional)", "Visitor limit (optional)")}>
             <input type="number" name="capacity" min={1} max={500} className={inputCls} placeholder={L("fără limită", "no limit")} />
           </Field>
-          <Field label={L("Notă pentru vizitatori (opțional)", "Note for visitors (optional)")}>
+          <Field label={L("Notă pentru cei înscriși (opțional)", "Note for people who sign up (optional)")} hint={L("O văd doar vizitatorii înscriși.", "Only signed-up visitors see it.")}>
             <input name="note" maxLength={500} className={inputCls} placeholder={L("ex. Interfon 12, etajul 3", "e.g. Intercom 12, 3rd floor")} />
           </Field>
           </div>

@@ -42,8 +42,17 @@ async function resetAdminPassword(sql: postgres.Sql) {
   }
   const emails = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
   if (!emails.length) return;
+  // Aceeași valoare se aplică o singură dată: altfel fiecare repornire ar readuce parola din variabilă.
+  const applied = await sql<{ password_hash: string }[]>`select password_hash from admin_password_resets_applied`;
+  for (const a of applied) {
+    if (await bcrypt.compare(pw, a.password_hash)) {
+      console.warn("ADMIN_PASSWORD_RESET a fost deja aplicată; nu o mai aplic. Șterge variabila din Render.");
+      return;
+    }
+  }
   const hash = await bcrypt.hash(pw, 12);
   const rows = await sql`update users set password_hash = ${hash}, status = 'active' where lower(email) = any(${emails}) returning email`;
+  await sql`insert into admin_password_resets_applied (password_hash) values (${hash})`;
   console.log(`parola de administrator resetată pentru ${rows.length} cont(uri); șterge ADMIN_PASSWORD_RESET din Render`);
 }
 

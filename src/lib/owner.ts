@@ -70,3 +70,38 @@ export async function canPublishFor(userId: string, propertyId: string): Promise
   if (c?.status !== "approved") return { ok: false, why: "property" };
   return { ok: true };
 }
+
+/** Numărul cărții funciare fără spații, cu litere mari: „123456-c1-u5 ” → „123456-C1-U5”. */
+export const cfKey = (cf: string) => cf.toUpperCase().replace(/\s/g, "");
+
+export type OwnershipConflicts = {
+  /** Alte conturi care au declarat aceeași carte funciară (același județ). */
+  sameCf: { fullName: string; email: string; status: string | null }[];
+  /** Câte cazuri ale altor conturi au folosit exact același PDF. */
+  sameDocument: number;
+};
+
+/**
+ * Semnale de impersonare pentru un caz: același CF sau același document la alt cont.
+ * Extrasul CF „pentru informare” îl poate cere oricine, deci un al doilea cont pe același CF e suspect.
+ */
+export async function ownershipConflicts(checkId: string): Promise<OwnershipConflicts> {
+  const [c] = await sql<{ userId: string; cfNumber: string; county: string; documentSha256: string | null }[]>`
+    select oc.user_id, p.cf_number, p.county, oc.document_sha256
+    from ownership_checks oc join properties p on p.id = oc.property_id where oc.id = ${checkId}`;
+  if (!c) return { sameCf: [], sameDocument: 0 };
+  const [sameCf, [{ n }]] = await Promise.all([
+    sql<{ fullName: string; email: string; status: string | null }[]>`
+      select u.full_name, u.email, lc.status
+      from properties p join users u on u.id = p.owner_id
+      left join lateral (select status from ownership_checks x where x.property_id = p.id order by x.created_at desc limit 1) lc on true
+      where upper(regexp_replace(p.cf_number, '\\s', '', 'g')) = ${cfKey(c.cfNumber)} and p.county = ${c.county}
+        and p.owner_id <> ${c.userId}`,
+    c.documentSha256
+      ? sql<{ n: number }[]>`select count(*)::int as n from ownership_checks where document_sha256 = ${c.documentSha256} and user_id <> ${c.userId}`
+      : Promise.resolve([{ n: 0 }]),
+  ]);
+  return { sameCf: [...sameCf], sameDocument: n };
+}
+
+export const hasConflicts = (c: OwnershipConflicts) => c.sameCf.length > 0 || c.sameDocument > 0;

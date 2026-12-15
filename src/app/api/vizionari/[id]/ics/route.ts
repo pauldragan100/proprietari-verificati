@@ -1,6 +1,8 @@
 import { sql } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { SITE_URL } from "@/lib/notifications";
+import { canSeeAddress } from "@/lib/viewings";
+import { placeText } from "@/lib/ro-geo";
 
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 const esc = (s: string) => s.replace(/[\;,]/g, (c) => `\\${c}`).replace(/\n/g, "\\n");
@@ -10,12 +12,13 @@ export async function GET(_: Request, ctx: RouteContext<"/api/vizionari/[id]/ics
   const { id } = await ctx.params;
   const user = await getCurrentUser();
   if (!user || !/^[0-9a-f-]{36}$/.test(id)) return new Response("Not found", { status: 404 });
-  const [v] = await sql<{ id: string; startsAt: Date; endsAt: Date; title: string; address: string; sector: string | null; locality: string | null; county: string; listingId: string }[]>`
-    select v.id, v.starts_at, v.ends_at, l.title, p.address, p.sector, p.locality, p.county, l.id as listing_id
+  const [v] = await sql<{ id: string; startsAt: Date; endsAt: Date; title: string; address: string; sector: string | null; locality: string | null; county: string; listingId: string; kind: string; status: string; ownerId: string }[]>`
+    select v.id, v.starts_at, v.ends_at, v.kind, v.status, v.owner_id, l.title, p.address, p.sector, p.locality, p.county, l.id as listing_id
     from viewings v join listings l on l.id = v.listing_id join properties p on p.id = l.property_id
     where v.id = ${id} and v.status = 'confirmed' and (v.visitor_id = ${user.id} or v.owner_id = ${user.id})`;
   if (!v) return new Response("Not found", { status: 404 });
-  const where = [v.address, v.sector, v.locality && v.locality !== v.county ? v.locality : null, v.county].filter(Boolean).join(", ");
+  const exact = v.ownerId === user.id || canSeeAddress(v);
+  const where = !exact ? placeText(v, "ro") : [v.address, v.sector, v.locality && v.locality !== v.county ? v.locality : null, v.county].filter(Boolean).join(", ");
   const body = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",

@@ -92,7 +92,8 @@ export default async function Page({ params, searchParams }: PageProps<"/anuntur
     label: ohFmt(o.startsAt, o.endsAt),
     placesLeft: o.capacity == null ? null : Math.max(0, o.capacity - o.taken),
     mine: o.mine,
-    note: o.note,
+    // Nota (interfon, etaj) e doar pentru cei înscriși, nu pentru orice cont.
+    note: o.mine ? o.note : null,
   }));
   const inRoute = basket.includes(id);
   const bookable = vcfg.settings.enabled && (bookerDays.length > 0 || openHouses.length > 0);

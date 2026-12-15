@@ -1,5 +1,6 @@
 import { sql } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { stripImageMetadata } from "@/lib/image-meta";
 
 export async function GET(_: Request, ctx: RouteContext<"/api/foto/[id]">) {
   const { id } = await ctx.params;
@@ -12,7 +13,8 @@ export async function GET(_: Request, ctx: RouteContext<"/api/foto/[id]">) {
     const u = await getCurrentUser();
     if (!u || (u.id !== p.ownerId && u.role !== "admin")) return new Response("Not found", { status: 404 });
   }
-  return new Response(new Uint8Array(p.data), {
+  // Și la livrare, pentru pozele încărcate înainte de curățarea la încărcare.
+  return new Response(new Uint8Array(stripImageMetadata(p.data, p.mime)), {
     headers: {
       "content-type": p.mime,
       "cache-control": p.status === "published" ? "public, max-age=86400" : "private, no-store",

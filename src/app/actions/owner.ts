@@ -12,7 +12,8 @@ import { BUCURESTI, isCounty, isSector } from "@/lib/ro-geo";
 import { getL } from "@/lib/locale";
 import type { Translate } from "@/lib/i18n";
 import { notifyAlerts } from "@/lib/alerts";
-import { canPublishFor, latestIdentity } from "@/lib/owner";
+import { canPublishFor, cfKey, latestIdentity } from "@/lib/owner";
+import { stripImageMetadata } from "@/lib/image-meta";
 import { fileToBuffer, imageMime, isPdf, MAX_PDF_BYTES, MAX_PHOTO_BYTES, MAX_PHOTOS, sha256 } from "@/lib/files";
 import type { FormState } from "@/components/form";
 
@@ -78,6 +79,13 @@ export async function submitProperty(_: FormState, data: FormData): Promise<Form
   if (!isPdf(pdf)) return { error: L("Extrasul trebuie să fie fișierul PDF descărcat din MyEterra.", "The extract must be the PDF downloaded from MyEterra.") };
   const file = data.get("extract") as File;
 
+  // Aceeași locuință de două ori la același cont înseamnă anunțuri duplicate (PV-06).
+  const [again] = await sql`
+    select 1 from properties p
+    where p.owner_id = ${user.id} and upper(regexp_replace(p.cf_number, '\\s', '', 'g')) = ${cfKey(p.cfNumber)} and p.county = ${p.county}
+      and coalesce((select status from ownership_checks x where x.property_id = p.id order by x.created_at desc limit 1), '') <> 'rejected'`;
+  if (again) return { error: L("Ai adăugat deja această locuință (același număr de carte funciară).", "You have already added this home (same land register number).") };
+
   const [{ count }] = await sql<{ count: number }[]>`select count(*)::int as count from properties where owner_id = ${user.id}`;
   if (count >= 5) return { error: L("Ai atins limita de proprietăți pentru un cont. Scrie-ne dacă ai nevoie de mai multe.", "You have reached the limit of homes per account. Write to us if you need more.") };
 
@@ -87,8 +95,8 @@ export async function submitProperty(_: FormState, data: FormData): Promise<Form
       values (${user.id}, ${p.kind}, ${p.address}, ${p.county}, ${locality}, ${sector}, ${p.cfNumber}, ${p.cfUat || null})
       returning id`;
     const [check] = await tx<{ id: string }[]>`
-      insert into ownership_checks (property_id, user_id, is_co_owner, co_owner_names, co_owners_consent, no_agency_contract)
-      values (${prop.id}, ${user.id}, ${coOwner}, ${p.coOwnerNames || null}, ${coOwner}, true)
+      insert into ownership_checks (property_id, user_id, is_co_owner, co_owner_names, co_owners_consent, no_agency_contract, document_sha256)
+      values (${prop.id}, ${user.id}, ${coOwner}, ${p.coOwnerNames || null}, ${coOwner}, true, ${sha256(pdf)})
       returning id`;
     await tx`insert into documents (ownership_check_id, filename, mime, size_bytes, sha256, data)
              values (${check.id}, ${file.name.slice(0, 200)}, 'application/pdf', ${pdf.length}, ${sha256(pdf)}, ${pdf})`;
@@ -153,7 +161,8 @@ export async function createListing(_: FormState, data: FormData): Promise<FormS
     if (buf.length > MAX_PHOTO_BYTES) return { error: L("O fotografie depășește 6 MB.", "A photo is larger than 6 MB.") };
     const mime = imageMime(buf);
     if (!mime) return { error: L("Fotografiile trebuie să fie JPG, PNG sau WebP.", "Photos must be JPG, PNG or WebP.") };
-    photos.push({ buf, mime });
+    // Fără EXIF: pozele de pe telefon conțin coordonatele GPS ale locuinței.
+    photos.push({ buf: stripImageMetadata(buf, mime), mime });
   }
   if (photos.length < 3) return { error: L("Adaugă cel puțin 3 fotografii.", "Add at least 3 photos.") };
   if (photos.length > MAX_PHOTOS) return { error: L(`Maxim ${MAX_PHOTOS} fotografii.`, `At most ${MAX_PHOTOS} photos.`) };

@@ -19,7 +19,7 @@ export type ViewingSettings = {
   autoConfirm: boolean;
   minNoticeHours: number;
 };
-export const DEFAULT_SETTINGS: ViewingSettings = { enabled: true, slotMinutes: 30, bufferMinutes: 0, autoConfirm: true, minNoticeHours: 3 };
+export const DEFAULT_SETTINGS: ViewingSettings = { enabled: true, slotMinutes: 30, bufferMinutes: 0, autoConfirm: false, minNoticeHours: 3 };
 /** Propunerea cu care pornește formularul proprietarului: seara în timpul săptămânii, dimineața sâmbăta. */
 export const SUGGESTED_HOURS: HoursRule[] = [
   ...[1, 2, 3, 4, 5].map((w) => ({ weekday: w, startMin: 17 * 60 + 30, endMin: 20 * 60 })),
@@ -252,8 +252,15 @@ const viewingSelect = (userCol: "visitor_id" | "owner_id", userId: string, past:
 export const visitorViewings = (userId: string, past = false) => viewingSelect("visitor_id", userId, past);
 export const ownerViewings = (userId: string, past = false) => viewingSelect("owner_id", userId, past);
 
-/** Adresa exactă se vede doar după confirmare, și doar de cei doi. */
-export const canSeeAddress = (v: Pick<ViewingRow, "status">) => v.status === "confirmed";
+/** La open house înscrierea e automată, deci adresa exactă apare abia cu o zi înainte. */
+export const OPEN_HOUSE_ADDRESS_HOURS = 24;
+
+/**
+ * Adresa exactă se vede doar după confirmare, și doar de cei doi.
+ * Open house: abia cu 24 de ore înainte, ca o înscriere să nu fie o cale de a colecta adrese.
+ */
+export const canSeeAddress = (v: { status: string; kind: string; startsAt: Date }, now = Date.now()) =>
+  v.status === "confirmed" && (v.kind !== "open_house" || v.startsAt.getTime() - now <= OPEN_HOUSE_ADDRESS_HOURS * HOUR);
 
 // ——— Notificări ———
 
@@ -311,7 +318,13 @@ export async function notifyBooked(ids: string[], opts: { visitorSummary?: boole
   if (!infos.length) return;
   const visitorId = infos[0].visitorId;
   const line = (v: ViewingInfo, lang: "ro" | "en") =>
-    `• ${fmtBoth(v.startsAt)[lang]} · ${v.listingTitle}${v.status === "confirmed" ? ` · ${fullAddress(v)}` : lang === "ro" ? " · așteaptă confirmarea proprietarului" : " · waiting for the owner to confirm"}`;
+    `• ${fmtBoth(v.startsAt)[lang]} · ${v.listingTitle}${
+      canSeeAddress(v)
+        ? ` · ${fullAddress(v)}`
+        : v.status === "confirmed"
+          ? lang === "ro" ? " · adresa exactă vine cu o zi înainte" : " · the exact address comes a day before"
+          : lang === "ro" ? " · așteaptă confirmarea proprietarului" : " · waiting for the owner to confirm"
+    }`;
   if (opts.visitorSummary || infos.length > 1) {
     await notify(visitorId, {
       kind: "traseu.programat",
@@ -323,13 +336,20 @@ export async function notifyBooked(ids: string[], opts: { visitorSummary?: boole
   }
   const v = infos[0];
   const t = fmtBoth(v.startsAt);
-  await notify(visitorId, v.status === "confirmed"
+  await notify(visitorId, canSeeAddress(v)
     ? {
         kind: "vizionare.confirmata",
         ro: { title: `Vizionare confirmată: ${v.listingTitle}`, body: `Te așteaptă ${v.ownerFirst} ${t.ro}.\nAdresa: ${fullAddress(v)}` },
         en: { title: `Viewing confirmed: ${v.listingTitle}`, body: `${v.ownerFirst} expects you on ${t.en}.\nAddress: ${fullAddress(v)}` },
         link: "/vizionari",
       }
+    : v.status === "confirmed"
+      ? {
+          kind: "open_house.confirmat",
+          ro: { title: `Ești înscris: ${v.listingTitle}`, body: `Open house ${t.ro}. Adresa exactă o primești cu o zi înainte.` },
+          en: { title: `You are signed up: ${v.listingTitle}`, body: `Open house on ${t.en}. You will get the exact address a day before.` },
+          link: "/vizionari",
+        }
     : {
         kind: "vizionare.trimisa",
         ro: { title: `Cerere trimisă: ${v.listingTitle}`, body: `Ai cerut vizionarea de ${t.ro}. Primești adresa când confirmă proprietarul.` },
