@@ -8,7 +8,8 @@ import { LocationFormFields } from "@/components/location-fields";
 import { PhotoInput } from "@/components/photo-input";
 import { getStaged, stagedPhotos } from "@/lib/staged";
 import { CONSENT_METHODS, stagedProblems } from "@/lib/staged-rules";
-import { cancelStaged, inviteStaged, publishStaged, saveStaged, stagedListingStatus } from "@/app/actions/staged";
+import { cancelStaged, fillStagedFromText, inviteStaged, publishStaged, saveStaged, stagedListingStatus } from "@/app/actions/staged";
+import { aiConfigured } from "@/lib/ai";
 
 export const metadata = { title: "Anunț pentru proprietar" };
 
@@ -18,7 +19,7 @@ const ymd = (d: Date | null) => (d ? new Date(d).toLocaleDateString("sv-SE", { t
 export default async function Page({ params, searchParams }: PageProps<"/admin/pentru-proprietar/[id]">) {
   await requireUser(["admin"]);
   const { id } = await params;
-  const { publicat } = await searchParams;
+  const { publicat, completat, t } = await searchParams;
   const s = await getStaged(id);
   if (!s) notFound();
   const photos = await stagedPhotos(id);
@@ -57,6 +58,30 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/p
         </p>
       )}
 
+      {(completat === "ai" || completat === "reguli") && (
+        <p role="status" className="rounded-xl border border-gold-200 bg-gold-50 px-4 py-3 text-sm font-bold text-navy-700">
+          {completat === "ai"
+            ? "Am completat câmpurile din textul lipit, cu AI. Verifică fiecare câmp (mai ales prețul, zona și descrierea) înainte să publici."
+            : "Cheia AI nu e setată încă, așa că am completat doar ce am găsit cu reguli simple (preț în euro, camere, suprafață, etaj, zonă, telefon). Verifică și completează restul."}
+        </p>
+      )}
+
+      {editableContent && (
+        <Card className="space-y-3">
+          <h2 className="text-lg font-semibold">Completează din textul anunțului</h2>
+          <p className="text-sm text-ink-600">
+            Pe telefon: deschide anunțul proprietarului, ține apăsat pe text → Selectează tot → Copiază, apoi lipește aici.
+            {aiConfigured() ? " Îl citește AI-ul și completează câmpurile de mai jos." : " Fără cheia AI completăm doar prețul, camerele, suprafața, etajul și zona."}
+            {" "}Câmpurile găsite înlocuiesc ce e scris acum; restul rămân.
+          </p>
+          <ActionForm action={fillStagedFromText}>
+            <input type="hidden" name="id" value={s.id} />
+            <textarea name="pasted" rows={6} maxLength={20000} required className={inputCls} placeholder="Lipește aici textul copiat din anunț" />
+            <Submit>Completează câmpurile</Submit>
+          </ActionForm>
+        </Card>
+      )}
+
       {claimer && (
         <Card className="space-y-1 text-sm">
           <p>
@@ -74,7 +99,7 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/p
       )}
 
       {open && (
-        <ActionForm action={saveStaged} encType="multipart/form-data" className="space-y-6">
+        <ActionForm key={typeof t === "string" ? t : "form"} action={saveStaged} encType="multipart/form-data" className="space-y-6">
           <input type="hidden" name="id" value={s.id} />
           <Card className="space-y-4">
             <h2 className="text-lg font-semibold">1. Acordul proprietarului</h2>
@@ -155,8 +180,15 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/p
                       ))}
                     </div>
                   )}
-                  <p className="text-xs text-ink-600">Pozele preluate de pe alt site pot avea watermark: dacă da, cere-i proprietarului pozele originale.</p>
-                  <PhotoInput />
+                  <label className="flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-ink-300 bg-white p-5 text-center hover:border-navy-700">
+                    <b>Adaugă poze din telefon</b>
+                    <span className="text-xs text-ink-600">
+                      Poți alege mai multe deodată din galerie (până la 12 în total). Le micșorăm automat. Pozele salvate din anunțul de pe alt site
+                      pot avea watermark: dacă da, cere-i proprietarului pozele originale.
+                    </span>
+                    <div className="w-full max-w-full overflow-hidden"><PhotoInput max={Math.max(1, 12 - photos.length)} /></div>
+                  </label>
+                  <p className="text-xs text-ink-600">După ce alegi pozele, apasă „Salvează” mai jos.</p>
                 </div>
               </>
             ) : listing ? (

@@ -6,11 +6,13 @@ import { after } from "next/server";
 import { sql } from "@/lib/db";
 import { audit, requireUser } from "@/lib/auth";
 import { getL } from "@/lib/locale";
-import { BUCURESTI, isCounty } from "@/lib/ro-geo";
 import { fileToBuffer, isPdf, pdfActiveContent, MAX_PDF_BYTES, MAX_PHOTOS, sha256 } from "@/lib/files";
 import { readPhotos, photosSeenElsewhere } from "@/lib/listing-photos";
 import { textFlags } from "@/lib/listing-review";
 import { importListingFromUrl } from "@/lib/listing-fetch";
+import { parsePastedText, phoneFromText } from "@/lib/listing-import";
+import { readPastedListing } from "@/lib/ai";
+import { BUCURESTI, COUNTIES, isCounty, isSector } from "@/lib/ro-geo";
 import { cfKey, latestIdentity } from "@/lib/owner";
 import { runOwnershipCheck } from "@/lib/checks";
 import { notifyAlerts } from "@/lib/alerts";
@@ -61,7 +63,81 @@ export async function startStaged(_: FormState, data: FormData): Promise<FormSta
     return row.id;
   });
   await audit(admin.id, "pregatit.creat", id, { url: url || undefined, poze: photos.length });
+  const pasted = String(data.get("pasted") ?? "").trim();
+  if (pasted.length >= 30) {
+    redirect(`/admin/pentru-proprietar/${id}?completat=${await applyPastedText(id, pasted)}&t=${Date.now()}`);
+  }
   redirect(`/admin/pentru-proprietar/${id}`);
+}
+
+/* ---------- Echipa: completează din textul copiat din anunț ---------- */
+
+const MAX_PASTE = 20000;
+
+/** Citește textul lipit (cu AI dacă e cheia, altfel cu reguli simple) și completează câmpurile goale sau găsite. */
+async function applyPastedText(id: string, raw: string): Promise<"ai" | "reguli"> {
+  const text = raw.slice(0, MAX_PASTE);
+  const ai = await readPastedListing(text);
+  const fb = parsePastedText(text, COUNTIES);
+  const r = ai
+    ? {
+        title: ai.title, description: ai.description, mode: ai.mode, kind: ai.kind, rooms: ai.rooms, areaM2: ai.areaM2, floor: ai.floor,
+        yearBuilt: ai.yearBuilt, county: ai.county, sector: ai.sector, locality: ai.locality, ownerName: ai.ownerName,
+        ownerPhone: ai.ownerPhone ? phoneFromText(ai.ownerPhone) : null,
+        priceEur: ai.currency === "EUR" && ai.priceAmount ? Math.round(ai.priceAmount) : null,
+        notes: [
+          "completat cu AI: verifică fiecare câmp",
+          ...(ai.priceAmount && ai.currency !== "EUR" ? [`preț în ${ai.currency ?? "monedă necunoscută"}: ${ai.priceAmount}, necompletat`] : []),
+          ...(ai.zone ? [`zona: ${ai.zone}`] : []),
+          ...ai.notes,
+        ],
+      }
+    : fb;
+  // Tot ce vine din text (sau din AI) e verificat ca orice altă intrare de formular.
+  const clean = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+  const inRange = (v: unknown, a: number, b: number) => (typeof v === "number" && Number.isFinite(v) && v >= a && v <= b ? v : null);
+  const title = clean(r.title, 100);
+  const county = isCounty(r.county) ? r.county : null;
+  const sector = county === BUCURESTI && isSector(r.sector) ? r.sector : null;
+  const description = clean(r.description, 5000)
+    ?.replace(/(?:\+?40|0)[\s.-]?7(?:[\s.-]?\d){8}/g, "")
+    .replace(/https?:\/\/\S+|www\.\S+/gi, "")
+    .trim() ?? null;
+  await sql`
+    update staged_listings set
+      title = coalesce(${title && title.length >= 10 ? title : null}::text, title),
+      description = coalesce(${description && description.length >= 20 ? description : null}::text, description),
+      mode = coalesce(${r.mode === "vanzare" || r.mode === "inchiriere" ? r.mode : null}::text, mode),
+      kind = coalesce(${r.kind === "apartament" || r.kind === "casa" ? r.kind : null}::text, kind),
+      price_eur = coalesce(${inRange(r.priceEur, 1, 10_000_000)}::int, price_eur),
+      rooms = coalesce(${inRange(r.rooms, 1, 10)}::int, rooms),
+      area_m2 = coalesce(${inRange(r.areaM2, 10, 2000)}::numeric, area_m2),
+      floor = coalesce(${clean(r.floor, 30)}::text, floor),
+      year_built = coalesce(${inRange(r.yearBuilt, 1850, 2030)}::int, year_built),
+      county = coalesce(${county}::text, county),
+      sector = case when ${county}::text is null then sector else ${sector}::text end,
+      locality = case when ${county}::text is null then locality when ${county}::text = ${BUCURESTI}::text then ${BUCURESTI}::text
+                      else coalesce(${clean(r.locality, 80)}::text, locality) end,
+      owner_name = coalesce(owner_name, ${clean(r.ownerName, 120)}::text),
+      owner_phone = coalesce(owner_phone, ${r.ownerPhone && PHONE_RE.test(r.ownerPhone) ? r.ownerPhone : null}::text),
+      import_note = concat_ws(' · ', import_note, ${r.notes.map((n) => String(n).slice(0, 200)).slice(0, 8).join("; ")}::text),
+      updated_at = now()
+    where id = ${id}`;
+  return ai ? "ai" : "reguli";
+}
+
+export async function fillStagedFromText(_: FormState, data: FormData): Promise<FormState> {
+  const admin = await requireUser(["admin"]);
+  const id = String(data.get("id") ?? "");
+  const text = String(data.get("pasted") ?? "").trim();
+  const s = await getStaged(id);
+  if (!s || s.status === "claimed" || s.status === "cancelled") return { error: "Anunțul pregătit nu mai poate fi modificat." };
+  if (s.listingId) return { error: "Anunțul e deja publicat: modifică-l din pagina anunțului." };
+  if (text.length < 30) return { error: "Lipește tot textul anunțului (titlu, preț, caracteristici, descriere)." };
+  const how = await applyPastedText(id, text);
+  await audit(admin.id, "pregatit.din_text", id, { caractere: text.length, cum: how });
+  revalidatePath(`/admin/pentru-proprietar/${id}`);
+  redirect(`/admin/pentru-proprietar/${id}?completat=${how}&t=${Date.now()}`);
 }
 
 /* ---------- Echipa: salvează datele (acord, locuință, anunț, poze, extras) ---------- */

@@ -43,8 +43,14 @@ export default async function Page() {
       <Card className="space-y-3">
         <h2 className="text-lg font-semibold">Anunț nou pentru un proprietar</h2>
         <ActionForm action={startStaged}>
-          <Field label="Linkul anunțului proprietarului (opțional)" hint="Ex. imobiliare.ro, storia.ro, olx.ro. Citim doar această pagină și pozele ei; dacă site-ul blochează, completezi manual.">
+          <Field label="Linkul anunțului proprietarului (opțional)" hint="Îl păstrăm ca sursă. Unele site-uri (ex. imobiliare.ro) nu permit citirea automată: atunci lipește și textul mai jos.">
             <input name="url" type="url" className={inputCls} placeholder="https://www.imobiliare.ro/oferta/..." />
+          </Field>
+          <Field
+            label="Textul anunțului (opțional, recomandat)"
+            hint="Pe telefon: deschide anunțul, ține apăsat pe text → Selectează tot → Copiază, apoi lipește aici. Completăm din el titlul, prețul, camerele, suprafața, zona și descrierea; tu verifici."
+          >
+            <textarea name="pasted" rows={6} maxLength={20000} className={inputCls} placeholder="Lipește aici textul copiat din anunț" />
           </Field>
           <Submit>Pregătește anunțul</Submit>
         </ActionForm>

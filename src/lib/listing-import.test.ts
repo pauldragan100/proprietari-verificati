@@ -69,3 +69,38 @@ test("adrese IP private refuzate", () => {
     assert.equal(isPrivateIp(ip), true, ip);
   for (const ip of ["8.8.8.8", "185.53.12.1", "2a00:1450:4001::1"]) assert.equal(isPrivateIp(ip), false, ip);
 });
+
+import { parsePastedText, phoneFromText, placeFromText } from "./listing-import";
+import { COUNTIES } from "./ro-geo";
+
+test("text lipit de pe telefon (fără AI)", () => {
+  const text = `Imobiliare.ro
+Apartament de închiriat, Sector 1, Pipera, 2 camere
+1.100 EUR / lună
+Suprafață utilă 65 mp
+Etaj 4/10
+An construcție 2018
+Apartament modern, mobilat și utilat complet, în complex rezidențial cu pază, aproape de birourile din Pipera. Parcare subterană inclusă.
+Sunați la 0722 123 456`;
+  const r = parsePastedText(text, COUNTIES);
+  assert.equal(r.title, "Apartament de închiriat, Sector 1, Pipera, 2 camere");
+  assert.equal(r.priceEur, 1100);
+  assert.equal(r.mode, "inchiriere");
+  assert.equal(r.rooms, 2);
+  assert.equal(r.areaM2, 65);
+  assert.equal(r.floor, "4/10");
+  assert.equal(r.yearBuilt, 2018);
+  assert.equal(r.county, "București");
+  assert.equal(r.sector, "Sector 1");
+  assert.equal(r.ownerPhone, "0722123456");
+});
+
+test("zona în afara Bucureștiului și preț în lei", () => {
+  const r = parsePastedText("Vând apartament 3 camere în Cluj-Napoca, Mănăștur, 70 mp, preț 450.000 lei. Descriere lungă despre apartament, renovat recent.", COUNTIES);
+  assert.equal(r.county, "Cluj");
+  assert.equal(r.locality, "Cluj-Napoca");
+  assert.equal(r.priceEur, null);
+  assert.ok(r.otherCurrencyPrice?.includes("450.000"));
+  assert.equal(placeFromText("jud. Iași, comuna Miroslava", COUNTIES).county, "Iași");
+  assert.equal(phoneFromText("tel +40 744-555-666"), "0744555666");
+});
