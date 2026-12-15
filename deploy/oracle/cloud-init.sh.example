@@ -1,0 +1,28 @@
+#!/bin/bash
+# Se lipește în Oracle Cloud la crearea serverului: Advanced options → Management → Paste cloud-init script.
+# Înlocuiește TOKEN cu valoarea MIGRATION_TOKEN din Render.
+# Instalarea (deploy/oracle/setup.sh, luat mereu din GitHub) se reia la 10 minute până reușește.
+mkdir -p /etc/pv /var/lib/pv
+( umask 077; echo "MIGRATION_TOKEN=TOKEN" > /etc/pv/bootstrap.env )
+cat > /etc/systemd/system/pv-setup.service <<'U'
+[Unit]
+Description=Proprietari Verificati: instalare
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/pv/setup-ok
+[Service]
+Type=oneshot
+TimeoutStartSec=3600
+ExecStart=/bin/bash -c 'curl -fsSL https://raw.githubusercontent.com/pauldragan100/proprietari-verificati/main/deploy/oracle/setup.sh -o /root/pv-setup.sh && bash /root/pv-setup.sh'
+U
+cat > /etc/systemd/system/pv-setup.timer <<'U'
+[Unit]
+Description=Reia instalarea până reușește
+[Timer]
+OnActiveSec=10s
+OnUnitInactiveSec=10min
+[Install]
+WantedBy=timers.target
+U
+systemctl daemon-reload
+systemctl enable --now pv-setup.timer
