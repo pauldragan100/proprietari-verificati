@@ -17,4 +17,5 @@ jobs:
           SITE_URL: ${{ vars.SITE_URL || 'https://proprietari-verificati.onrender.com' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         # Serviciul gratuit poate dormi: prima cerere îl trezește (până la ~1 minut).
-        run: curl -fsS --retry 3 --retry-delay 20 --max-time 120 -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/vizionari"
+        run: |
+          curl -fsS --retry 3 --retry-delay 20 --max-time 120 -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/vizionari"
