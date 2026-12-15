@@ -17,6 +17,20 @@ export function VerifiedBadge({ label, solid = false }: { label?: string; solid?
   );
 }
 
+/** Anunț publicat de echipă cu acordul proprietarului, care încă nu și-a confirmat identitatea și extrasul CF. */
+export function TeamBadge({ solid = false }: { solid?: boolean }) {
+  const L = useL();
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-bold ${
+        solid ? "bg-white text-ink-700 shadow-[0_2px_8px_rgba(14,26,51,.12)]" : "bg-ink-100 text-ink-700"
+      }`}
+    >
+      {L("Adăugat de echipă, în curs de verificare", "Added by our team, being verified")}
+    </span>
+  );
+}
+
 type Tone = "green" | "amber" | "red" | "stone";
 const STATUS: Record<string, { ro: string; en: string; tone: Tone }> = {
   pending: { ro: "În verificare", en: "Being checked", tone: "amber" },

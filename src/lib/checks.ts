@@ -3,6 +3,7 @@ import { sql } from "./db";
 import { audit } from "./auth";
 import { readLandRegistryExtract } from "./ai";
 import { decideOwnership } from "./verification";
+import { onOwnerVerified } from "./staged";
 
 export const autoApproveEnabled = () => process.env.AI_AUTO_APPROVE === "true";
 
@@ -41,4 +42,5 @@ export async function runOwnershipCheck(checkId: string) {
     where id = ${checkId} and status in ('submitted', 'manual_review')`;
   if (decision.status !== "manual_review") await sql`delete from documents where ownership_check_id = ${checkId}`;
   await audit(null, "verificare.ai", checkId, { decision: decision.status, flags: decision.flags });
+  if (decision.status === "approved") await onOwnerVerified(c.userId);
 }

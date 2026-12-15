@@ -18,6 +18,8 @@ export type PublicListing = {
   publishedAt: Date | null;
   isNew: boolean;
   isFav: boolean;
+  /** Publicat de echipă, proprietarul încă neverificat: fără insigna „Proprietar verificat”. */
+  awaitingOwner: boolean;
 };
 
 export type ListingSort = "noi" | "asc" | "desc";
@@ -84,7 +86,7 @@ export async function searchListings(f: ListingFilters, limit = 48): Promise<Pub
           : sql`l.published_at desc nulls last`;
   const viewer = f.userId ?? f.favoritesOf ?? null;
   return sql<PublicListing[]>`
-    select l.id, l.title, l.mode, l.price_eur, l.rooms, l.area_m2, l.floor, p.county, p.locality, p.sector, p.kind, l.published_at,
+    select l.id, l.title, l.mode, l.price_eur, l.rooms, l.area_m2, l.floor, p.county, p.locality, p.sector, p.kind, l.published_at, l.awaiting_owner,
            coalesce(l.published_at > now() - interval '7 days', false) as is_new,
            fv.created_at is not null as is_fav, fv.created_at as fav_at,
            (select ph.id from listing_photos ph where ph.listing_id = l.id order by position limit 1) as cover_id

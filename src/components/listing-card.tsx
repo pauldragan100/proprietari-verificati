@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { PublicListing } from "@/lib/listings";
 import { formatEur, formatPrice } from "@/lib/text";
-import { VerifiedBadge } from "./badges";
+import { TeamBadge, VerifiedBadge } from "./badges";
 import { FavoriteButton } from "./favorite-button";
 import { getLocale } from "@/lib/locale";
 import { makeL, type Locale } from "@/lib/i18n";
@@ -33,7 +33,7 @@ export async function ListingCard({ l }: { l: PublicListing }) {
             className="absolute inset-0 h-full w-full object-cover"
           />
           <span className="absolute left-3 top-3">
-            <VerifiedBadge solid />
+            {l.awaitingOwner ? <TeamBadge solid /> : <VerifiedBadge solid />}
           </span>
           <span className="absolute bottom-3 left-3 flex gap-1.5">
             {l.isNew && <span className="rounded-full bg-gold-400 px-2.5 py-1 text-xs font-extrabold text-gold-900">{L("Nou", "New")}</span>}

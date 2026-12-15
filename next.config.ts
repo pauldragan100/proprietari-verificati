@@ -27,7 +27,7 @@ const nextConfig: NextConfig = {
         ],
       },
       // Paginile private nu se indexează (PV-30).
-      ...["/cont/:path*", "/proprietar/:path*", "/admin/:path*", "/mesaje/:path*", "/vizionari/:path*", "/notificari", "/favorite", "/alerte"].map((source) => ({
+      ...["/cont/:path*", "/proprietar/:path*", "/admin/:path*", "/mesaje/:path*", "/vizionari/:path*", "/notificari", "/favorite", "/alerte", "/revendica/:path*"].map((source) => ({
         source,
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       })),

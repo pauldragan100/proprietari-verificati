@@ -8,6 +8,7 @@ import { hasConflicts, ownershipConflicts } from "@/lib/owner";
 import { after } from "next/server";
 import { notifyAlerts } from "@/lib/alerts";
 import { notify } from "@/lib/notifications";
+import { onOwnerVerified } from "@/lib/staged";
 import { reactivateUser, revokeIdentity, revokeOwnership, suspendUser } from "@/lib/moderation";
 
 export async function decideOwnershipCheck(data: FormData) {
@@ -41,6 +42,8 @@ export async function decideOwnershipCheck(data: FormData) {
     await tx`delete from documents where ownership_check_id = ${id}`;
   });
   await audit(admin.id, `verificare.${decision}`, id, { reason });
+  // Anunțurile pregătite de echipă pierd eticheta „în curs de verificare” când proprietarul e verificat.
+  if (decision === "approved") await onOwnerVerified(c.userId);
   revalidatePath("/admin");
   redirect("/admin");
 }
@@ -53,9 +56,10 @@ export async function decideIdentity(data: FormData) {
   const note = String(data.get("note") ?? "").trim() || null;
   // Fără dovadă (cum a fost văzut actul de identitate) nu se confirmă nimic (PV-01).
   if (decision === "approved" && (!note || note.length < 10)) redirect("/admin?eroare=dovada");
-  await sql`update identity_checks set status = ${decision}, note = ${note}, decided_at = now()
-            where id = ${id} and status = 'pending'`;
+  const [ic] = await sql<{ userId: string }[]>`update identity_checks set status = ${decision}, note = ${note}, decided_at = now()
+            where id = ${id} and status = 'pending' returning user_id`;
   await audit(admin.id, `identitate.${decision}`, id);
+  if (ic && decision === "approved") await onOwnerVerified(ic.userId);
   revalidatePath("/admin");
 }
 

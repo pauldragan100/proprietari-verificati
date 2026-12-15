@@ -49,7 +49,7 @@ export function ActionForm({
         </p>
       )}
       {state?.ok && (
-        <p role="status" className="rounded-xl font-bold border border-gold-200 bg-gold-50 px-3 py-2 text-sm text-navy-700">
+        <p role="status" className="whitespace-pre-line break-words rounded-xl font-bold border border-gold-200 bg-gold-50 px-3 py-2 text-sm text-navy-700">
           {state.ok}
         </p>
       )}

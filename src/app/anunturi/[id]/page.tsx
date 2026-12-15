@@ -16,7 +16,7 @@ import { toggleRouteStop } from "@/app/actions/viewings";
 import { fmtDayShort, fmtTime } from "@/lib/time";
 import { ActionForm, Submit } from "@/components/form";
 import { btnCls, inputCls } from "@/components/ui";
-import { StatusBadge, VerifiedBadge } from "@/components/badges";
+import { StatusBadge, TeamBadge, VerifiedBadge } from "@/components/badges";
 import { Gallery } from "@/components/gallery";
 import { ListingCard, PLACEHOLDER_PHOTO } from "@/components/listing-card";
 import { searchListings } from "@/lib/listings";
@@ -63,6 +63,8 @@ type Detail = {
   sector: string | null;
   kind: string;
   ownerFirstName: string;
+  awaitingOwner: boolean;
+  preparedByTeam: boolean;
   publishedAt: Date | null;
 };
 
@@ -75,10 +77,12 @@ export default async function Page({ params, searchParams }: PageProps<"/anuntur
   const L = makeL(locale);
   const [l] = await sql<Detail[]>`
     select l.id, l.owner_id, l.title, l.mode, l.description, l.price_eur, l.rooms, l.area_m2, l.floor, l.year_built,
-           l.status, p.county, p.locality, p.sector, p.kind, split_part(u.full_name, ' ', 1) as owner_first_name, l.published_at, u.status as owner_status
+           l.status, p.county, p.locality, p.sector, p.kind, split_part(u.full_name, ' ', 1) as owner_first_name, l.published_at, l.awaiting_owner, l.prepared_by_team, u.status as owner_status
     from listings l join properties p on p.id = l.property_id join users u on u.id = l.owner_id
     where l.id = ${id}`;
   if (!l) notFound();
+  // Anunț publicat de echipă, nepreluat încă de proprietar: nu afișăm numele contului echipei.
+  if (l.awaitingOwner) l.ownerFirstName = L("Echipa", "The team");
   const isOwner = user?.id === l.ownerId;
   // Anunțurile unui cont suspendat sau închis nu mai sunt publice (PV-22).
   if ((l.status !== "published" || l.ownerStatus !== "active") && !isOwner && user?.role !== "admin") notFound();
@@ -145,16 +149,23 @@ export default async function Page({ params, searchParams }: PageProps<"/anuntur
       )}
       <div className="mt-2 flex flex-wrap items-start gap-7">
         <div className="min-w-0 flex-[999_1_600px]">
-          <Gallery photos={photoUrls} badge={<VerifiedBadge solid />} />
+          <Gallery photos={photoUrls} badge={l.awaitingOwner ? <TeamBadge solid /> : <VerifiedBadge solid />} />
           {photos.length === 0 && (
             <p className="mt-2 text-xs text-ink-500">{L("Fotografie ilustrativă: proprietarul nu a încărcat încă poze.", "Illustrative photo: the owner has not uploaded photos yet.")}</p>
           )}
 
-          <div className="mt-6 flex flex-wrap gap-2">
-            <Link href="/cum-verificam" className="no-underline"><VerifiedBadge label={L("Identitate confirmată de echipă", "ID confirmed by our team")} /></Link>
-            <Link href="/cum-verificam" className="no-underline"><VerifiedBadge label={L("Extras CF verificat", "Land register checked")} /></Link>
-            <VerifiedBadge label={L("0% comision", "0% commission")} />
-          </div>
+          {l.awaitingOwner ? (
+            <div className="mt-6 flex flex-wrap gap-2">
+              <TeamBadge />
+              <VerifiedBadge label={L("0% comision", "0% commission")} />
+            </div>
+          ) : (
+            <div className="mt-6 flex flex-wrap gap-2">
+              <Link href="/cum-verificam" className="no-underline"><VerifiedBadge label={L("Identitate confirmată de echipă", "ID confirmed by our team")} /></Link>
+              <Link href="/cum-verificam" className="no-underline"><VerifiedBadge label={L("Extras CF verificat", "Land register checked")} /></Link>
+              <VerifiedBadge label={L("0% comision", "0% commission")} />
+            </div>
+          )}
           <h1 className="mb-1.5 mt-3.5 text-[32px] font-extrabold leading-tight tracking-[-0.01em]">{l.title}</h1>
           {l.status === "published" && (
             <script
@@ -201,6 +212,17 @@ export default async function Page({ params, searchParams }: PageProps<"/anuntur
           <h2 className="mb-2 text-[21px] font-bold">{L("Descriere", "Description")}</h2>
           <div className="whitespace-pre-line text-base leading-[1.65] text-ink-800">{l.description}</div>
 
+          {l.awaitingOwner ? (
+          <div className="mt-7 rounded-[20px] border border-ink-200 bg-ink-50 px-6 py-[22px]">
+            <h2 className="mb-2 text-[19px] font-bold">{L("Anunț adăugat de echipă", "Listing added by our team")}</h2>
+            <p className="text-[15px] leading-snug text-ink-700">
+              {L(
+                "Proprietarul ne-a cerut să publicăm anunțul în numele lui. Identitatea lui și extrasul de carte funciară sunt încă în curs de verificare; până atunci anunțul nu are insigna „Proprietar verificat”, iar mesajele le primește echipa și i le transmite proprietarului.",
+                "The owner asked us to publish this listing on their behalf. Their identity and land register extract are still being verified; until then the listing does not have the “Verified owner” badge, and our team receives messages and passes them on to the owner.",
+              )}
+            </p>
+          </div>
+          ) : (
           <div className="mt-7 rounded-[20px] border border-gold-200 bg-gold-50 px-6 py-[22px]">
             <h2 className="mb-3.5 text-[19px] font-bold text-gold-700">{L("Ce am verificat la acest anunț", "What we checked for this listing")}</h2>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5 text-[15px] leading-snug">
@@ -208,7 +230,9 @@ export default async function Page({ params, searchParams }: PageProps<"/anuntur
               <div><b>✓ {L("Proprietatea", "Ownership")}</b><br /><span className="text-ink-600">{L("Vânzătorul apare ca proprietar în extrasul CF", "The seller is listed as owner in the land register")}</span></div>
               <div><b>✓ {L("Fără agenție", "No agency")}</b><br /><span className="text-ink-600">{L("Declarație că nu există contract de intermediere", "Signed statement that no agency contract exists")}</span></div>
             </div>
+            {l.preparedByTeam && <p className="mt-3 text-sm text-ink-600">{L("Anunțul a fost pregătit de echipă la cererea proprietarului.", "This listing was prepared by our team at the owner’s request.")}</p>}
           </div>
+          )}
 
           {similar.length > 0 && (
             <>
@@ -309,7 +333,11 @@ export default async function Page({ params, searchParams }: PageProps<"/anuntur
               <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-navy-700 text-lg font-extrabold text-white">{initials}</span>
               <div>
                 <b className="text-[17px]">{l.ownerFirstName}</b>
-                <div className="text-[13px] font-bold text-gold-700">✓ {L("Proprietar verificat", "Verified owner")}</div>
+                {l.awaitingOwner ? (
+                  <div className="text-[13px] font-bold text-ink-600">{L("Proprietar în curs de verificare", "Owner being verified")}</div>
+                ) : (
+                  <div className="text-[13px] font-bold text-gold-700">✓ {L("Proprietar verificat", "Verified owner")}</div>
+                )}
               </div>
             </div>
             {isOwner ? (

@@ -14,8 +14,8 @@ import { getL } from "@/lib/locale";
 import type { Translate } from "@/lib/i18n";
 import { notifyAlerts } from "@/lib/alerts";
 import { canPublishFor, cfKey, latestIdentity } from "@/lib/owner";
-import { processPhoto, type ProcessedPhoto } from "@/lib/photos";
-import { fileToBuffer, imageMime, isPdf, pdfActiveContent, MAX_PDF_BYTES, MAX_PHOTO_BYTES, MAX_PHOTOS, sha256 } from "@/lib/files";
+import { readPhotos, photosSeenElsewhere } from "@/lib/listing-photos";
+import { fileToBuffer, isPdf, pdfActiveContent, MAX_PDF_BYTES, MAX_PHOTOS, sha256 } from "@/lib/files";
 import type { FormState } from "@/components/form";
 
 /* ---------- Identitate (etapa 1: confirmare manuală; etapa 2: Veriff) ---------- */
@@ -133,34 +133,6 @@ const listingSchema = (L: Translate) =>
     floor: z.string().trim().max(30).optional(),
     yearBuilt: z.union([z.literal(""), z.coerce.number().int().min(1850).max(2030)]).optional(),
   });
-
-/** Citește și re-encodează pozele din formular (fără EXIF, max. 2000 px, amprentă dHash). */
-async function readPhotos(data: FormData, L: Translate): Promise<{ photos: ProcessedPhoto[] } | { error: string }> {
-  const photos: ProcessedPhoto[] = [];
-  for (const f of data.getAll("photos")) {
-    const buf = await fileToBuffer(f);
-    if (!buf) continue;
-    if (buf.length > MAX_PHOTO_BYTES) return { error: L("O fotografie depășește 6 MB. Încearcă din nou: pozele se micșorează automat în browser.", "A photo is larger than 6 MB. Try again: photos are resized automatically in the browser.") };
-    if (!imageMime(buf)) return { error: L("Fotografiile trebuie să fie JPG, PNG sau WebP.", "Photos must be JPG, PNG or WebP.") };
-    try {
-      photos.push(await processPhoto(buf));
-    } catch {
-      return { error: L("O fotografie nu a putut fi citită. Încearcă alt fișier.", "A photo could not be read. Try another file.") };
-    }
-  }
-  return { photos };
-}
-
-/** Aceeași poză (chiar recomprimată sau micșorată) apare la alt cont? Distanță Hamming ≤ 8 pe dHash (PV-10). */
-async function photosSeenElsewhere(photos: ProcessedPhoto[], ownerId: string): Promise<string | null> {
-  for (const p of photos) {
-    const [hit] = await sql`
-      select 1 from listing_photos ph join listings li on li.id = ph.listing_id
-      where ph.dhash is not null and li.owner_id <> ${ownerId} and bit_count(ph.dhash # ${p.dhash}::bit(64)) <= 8 limit 1`;
-    if (hit) return "poze aproape identice cu ale altui cont";
-  }
-  return null;
-}
 
 export async function createListing(_: FormState, data: FormData): Promise<FormState> {
   const user = await requireUser(["owner", "admin"]);
