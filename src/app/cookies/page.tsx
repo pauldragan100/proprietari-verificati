@@ -6,6 +6,7 @@ export function generateMetadata() {
 
 const COOKIES = [
   { name: "pv_session", ro: "Te ține autentificat (criptat, HttpOnly). Fără el nu poți intra în cont.", en: "Keeps you logged in (encrypted, HttpOnly). Without it you cannot log in.", ttl: "14 zile / 14 days" },
+  { name: "pv_asist", ro: "Un identificator aleator, pus doar dacă scrii agentului virtual fără cont, ca să-ți regăsești conversația.", en: "A random identifier, set only if you write to the virtual agent without an account, so you can find your conversation again.", ttl: "30 de zile / 30 days" },
   { name: "lang", ro: "Limba aleasă (română sau engleză).", en: "Your chosen language (Romanian or English).", ttl: "12 luni / 12 months" },
   { name: "traseu", ro: "Anunțurile adăugate în traseul de vizionări.", en: "Listings added to your viewing route.", ttl: "30 de zile / 30 days" },
 ];

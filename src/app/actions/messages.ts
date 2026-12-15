@@ -7,6 +7,7 @@ import { z } from "zod";
 import { sql } from "@/lib/db";
 import { audit, emailBlock, getCurrentUser, requireUser } from "@/lib/auth";
 import { moderateMessage } from "@/lib/ai";
+import { autoReplyTo } from "@/lib/auto-reply";
 import { contactSignals, MAX_NEW_CONVERSATIONS_PER_DAY, messageSignals, paymentSignals } from "@/lib/text";
 import { suspendUser } from "@/lib/moderation";
 import type { FormState } from "@/components/form";
@@ -44,15 +45,20 @@ const heldNotice = (L: Translate) =>
     "Your message mentions money or payments, so we check it before it reaches the other person. No deposits are paid here before the notary.",
   );
 
-/** AI-ul verifică mesajul după trimitere; dacă pare agent sau spam, îl ascunde până la revizuire. */
-function moderateLater(messageId: string, text: string) {
+/**
+ * AI-ul verifică mesajul după trimitere; dacă pare agent sau spam, îl ascunde până la revizuire.
+ * La mesajele cumpărătorilor, abia după moderare răspunde asistentul proprietarului (dacă e pornit).
+ */
+function moderateLater(messageId: string, text: string, fromBuyer = false) {
   after(async () => {
     const m = await moderateMessage(text);
-    if (!m) return;
-    const held = m.verdict !== "ok";
-    await sql`update messages set moderation = ${sql.json(m as never)},
-              status = case when ${held} and status = 'visible' then 'held' else status end
-              where id = ${messageId}`;
+    if (m) {
+      const held = m.verdict !== "ok";
+      await sql`update messages set moderation = ${sql.json(m as never)},
+                status = case when ${held} and status = 'visible' then 'held' else status end
+                where id = ${messageId}`;
+    }
+    if (fromBuyer) await autoReplyTo(messageId);
   });
 }
 
@@ -92,7 +98,7 @@ export async function startConversation(_: FormState, data: FormData): Promise<F
     values (${conversationId}, ${user.id}, ${parsed.data}, ${sc.status}, ${sc.moderation ? sql.json(sc.moderation) : null}) returning id`;
   await sql`update conversations set last_message_at = now(), buyer_read_at = now() where id = ${conversationId}`;
   await audit(user.id, "conversatie.mesaj", conversationId, sc.moderation ?? undefined);
-  moderateLater(msg.id, parsed.data);
+  moderateLater(msg.id, parsed.data, true);
   redirect(`/mesaje/${conversationId}${sc.status === "held" ? "?retinut=1" : ""}`);
 }
 
@@ -117,7 +123,7 @@ export async function sendMessage(_: FormState, data: FormData): Promise<FormSta
     values (${conversationId}, ${user.id}, ${parsed.data}, ${sc.status}, ${sc.moderation ? sql.json(sc.moderation) : null}) returning id`;
   const readCol = c.buyerId === user.id ? sql`buyer_read_at` : sql`owner_read_at`;
   await sql`update conversations set last_message_at = now(), ${readCol} = now() where id = ${conversationId}`;
-  moderateLater(msg.id, parsed.data);
+  moderateLater(msg.id, parsed.data, c.buyerId === user.id);
   revalidatePath(`/mesaje/${conversationId}`);
   return { ok: sc.status === "held" ? heldNotice(L) : "" };
 }

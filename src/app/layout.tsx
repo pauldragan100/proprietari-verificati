@@ -64,6 +64,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <>
               <Link href="/anunturi" className={navLink}>{L("Cumpără", "Buy")}</Link>
               <Link href="/anunturi?tip=inchiriere" className={navLink}>{L("Închiriază", "Rent")}</Link>
+              <Link href="/asistent" className={navLink}>{L("Agent virtual", "Virtual agent")}</Link>
               <Link href="/#cum" className={navLink}>{L("Cum funcționează", "How it works")}</Link>
               {user?.role === "admin" && <Link href="/admin" className={navLink}>{L("Revizuire", "Review")}</Link>}
               <Link href="/favorite" className={navLink}>

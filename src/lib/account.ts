@@ -29,4 +29,7 @@ export async function runRetention() {
   await sql`delete from notifications where created_at < now() - interval '12 months'`;
   await sql`delete from viewings where ends_at < now() - interval '12 months'`;
   await sql`delete from contact_requests where created_at < now() - interval '24 months'`;
+  // Conversațiile cu agentul virtual se păstrează 30 de zile; costurile AI (fără conținut), 12 luni.
+  await sql`delete from assistant_chats where updated_at < now() - interval '30 days'`;
+  await sql`delete from ai_usage where created_at < now() - interval '12 months'`;
 }
